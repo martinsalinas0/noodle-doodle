@@ -3,20 +3,26 @@ import { createFrameLoop } from "../render/frameLoop";
 import { renderScene } from "../render/renderScene";
 import { useBoardStore } from "../store/store";
 import { usePanZoom } from "./usePanZoom";
+import { useTool } from "./useTool";
 
 export function Canvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // Order matters: panning claims its pointer events before the tool sees them.
   usePanZoom(canvasRef);
+  useTool(canvasRef);
 
-  // Drawing subscribes to the store directly, so a camera move never re-renders React.
+  // Drawing subscribes to the store directly, so camera moves and strokes never re-render React.
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
 
     const loop = createFrameLoop(() => {
+      const { camera, elements, draft } = useBoardStore.getState();
       renderScene(ctx, {
-        camera: useBoardStore.getState().camera,
+        camera,
+        elements,
+        draft,
         size: { width: canvas.clientWidth, height: canvas.clientHeight },
         dpr: window.devicePixelRatio || 1,
       });

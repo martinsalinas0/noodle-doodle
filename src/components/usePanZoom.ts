@@ -2,6 +2,7 @@ import { useEffect, type RefObject } from "react";
 import { panBy, pinch, zoomAt } from "../core/camera";
 import type { Vec } from "../core/types";
 import { useBoardStore } from "../store/store";
+import { isTextField } from "./useShortcuts";
 
 const LINE_HEIGHT = 16;
 const ZOOM_SPEED = 0.01;
@@ -50,6 +51,7 @@ export function usePanZoom(canvasRef: RefObject<HTMLCanvasElement | null>): void
       }
       const wantsPan = event.button === 1 || (event.button === 0 && spaceHeld);
       if (!wantsPan || drag) return;
+      // Also tells the active tool to ignore this press.
       event.preventDefault();
       canvas.setPointerCapture(event.pointerId);
       drag = { pointerId: event.pointerId, last: toScreen(event) };
@@ -152,8 +154,5 @@ export function usePanZoom(canvasRef: RefObject<HTMLCanvasElement | null>): void
 
 /** Space types in text fields and presses buttons, so leave it alone there. */
 function usesSpaceKey(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable || target.closest("input, textarea, select, button") !== null)
-  );
+  return isTextField(target) || (target instanceof Element && target.closest("button") !== null);
 }

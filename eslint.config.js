@@ -13,8 +13,8 @@ export default defineConfig([
     rules: reactHooks.configs.recommended.rules,
   },
   {
-    // Core logic stays free of React and the DOM.
-    files: ["src/core/**/*.ts"],
+    // Core logic and tools stay free of React and the DOM.
+    files: ["src/core/**/*.ts", "src/tools/**/*.ts"],
     rules: {
       "no-restricted-imports": ["error", { patterns: ["react", "react-dom", "zustand"] }],
       "no-restricted-globals": ["error", "window", "document", "localStorage"],

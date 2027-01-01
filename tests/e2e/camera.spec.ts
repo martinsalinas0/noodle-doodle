@@ -1,20 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { screenToWorld } from "../../src/core/camera";
-import type { Camera, Vec } from "../../src/core/types";
-
-/** Reads the running app's store through the dev server, so the app needs no test hooks. */
-function getCamera(page: Page): Promise<Camera> {
-  return page.evaluate(async () => {
-    const path = "/src/store/store.ts";
-    const { useBoardStore } = await import(path);
-    return useBoardStore.getState().camera;
-  });
-}
-
-function expectClose(actual: Vec, expected: Vec) {
-  expect(actual.x).toBeCloseTo(expected.x, 3);
-  expect(actual.y).toBeCloseTo(expected.y, 3);
-}
+import type { Vec } from "../../src/core/types";
+import { expectClose, getCamera, openBoard, touchscreen } from "./helpers";
 
 async function drag(page: Page, button: "left" | "middle") {
   await page.mouse.move(300, 300);
@@ -23,10 +10,7 @@ async function drag(page: Page, button: "left" | "middle") {
   await page.mouse.up({ button });
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByLabel("Drawing board")).toHaveAttribute("width", /\d{4}/);
-});
+test.beforeEach(({ page }) => openBoard(page));
 
 test("the canvas fills the window at full pixel density, including after a resize", async ({
   page,
@@ -115,9 +99,7 @@ test("a touch pinch zooms around its center, and one finger does nothing", async
   browserName,
 }) => {
   test.skip(browserName !== "chromium", "Multi-touch input needs the Chrome DevTools Protocol");
-  const cdp = await page.context().newCDPSession(page);
-  const touch = (type: "touchStart" | "touchMove" | "touchEnd", touchPoints: Vec[]) =>
-    cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const touch = await touchscreen(page);
 
   await touch("touchStart", [{ x: 250, y: 300 }]);
   await touch("touchMove", [{ x: 280, y: 330 }]);

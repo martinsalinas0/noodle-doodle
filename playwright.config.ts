@@ -4,6 +4,7 @@ const PORT = 5199;
 
 export default defineConfig({
   testDir: "tests/e2e",
+  fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   use: { baseURL: `http://localhost:${PORT}` },
   projects: [
