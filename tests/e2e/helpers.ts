@@ -3,7 +3,8 @@ import type { Camera, DoodleElement, Vec } from "../../src/core/types";
 
 export async function openBoard(page: Page): Promise<void> {
   await page.goto("./");
-  await expect(page.getByLabel("Drawing board")).toHaveAttribute("width", /\d{4}/);
+  // 300 is what a canvas has before it is fitted to the window.
+  await expect(page.getByLabel("Drawing board")).toHaveAttribute("width", /^(?!300$)\d{3,}$/);
 }
 
 /** Reads the running app's store through the dev server, so the app needs no test hooks. */

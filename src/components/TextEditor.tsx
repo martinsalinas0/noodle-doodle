@@ -8,6 +8,7 @@ import { alignShare, refitText } from "../core/transform";
 import type { TextElement } from "../core/types";
 import { fitText, fontFamily } from "../render/textLayout";
 import { useBoardStore } from "../store/store";
+import { useRoomForKeyboard } from "./useRoomForKeyboard";
 
 export function TextEditor() {
   const element = useBoardStore((state) => state.editingText);
@@ -37,6 +38,7 @@ function TextArea({ element }: { element: TextElement }) {
   const typed = { ...element, text };
   // Text inside a shape stays in the middle of it while it grows.
   const placed = container ? layoutLabel(typed, container, fitText) : refitText(typed, fitText);
+  useRoomForKeyboard(ref, placed.y + placed.height);
   const isWrapped = placed.wrapWidth !== undefined;
   // A textarea cuts off whatever sticks out of it, such as the tail of a j.
   const padding = fontSize / 2;

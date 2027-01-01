@@ -16,6 +16,7 @@ import { HelpDialog } from "./HelpDialog";
 import { IconButton } from "./IconButton";
 import { MenuRow, MenuSection } from "./MenuRow";
 import { EXPORT_SHORTCUT, FIND_SHORTCUT, HELP_SHORTCUT, IMPORT_SHORTCUT } from "./menuShortcuts";
+import { saveFile } from "./saveFile";
 import { showWholeBoard } from "./showWholeBoard";
 import { isShortcutBlocked } from "./useShortcuts";
 
@@ -29,6 +30,8 @@ export function BoardMenu() {
   const setThemeChoice = useBoardStore((state) => state.setThemeChoice);
   const backdrop = useBoardStore((state) => state.backdrop);
   const setBackdrop = useBoardStore((state) => state.setBackdrop);
+  const fingers = useBoardStore((state) => state.fingers);
+  const setFingers = useBoardStore((state) => state.setFingers);
   const setFinding = useBoardStore((state) => state.setFinding);
   const [isOpen, setIsOpen] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
@@ -130,6 +133,24 @@ export function BoardMenu() {
             }
             onClick={choose(() => setFinding(true))}
           />
+          <div className="compact-only">
+            <MenuRow
+              label="Show everything"
+              disabled={isEmpty}
+              icon={<path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15M9 9.5l6-.2v5.2l-6 .2z" />}
+              onClick={choose(showWholeBoard)}
+            />
+          </div>
+          {fingers !== null && (
+            <label>
+              <input
+                type="checkbox"
+                checked={fingers === "draw"}
+                onChange={(event) => setFingers(event.target.checked ? "draw" : "move")}
+              />
+              Draw with a finger
+            </label>
+          )}
           <hr />
           <MenuRow
             label="Import board file…"
@@ -306,7 +327,7 @@ async function savePicture(
   const chosen = chooseElements(onlySelected);
   const save = format === "png" ? exportPng : exportSvg;
   const picture = await save(chosen, { transparent }).catch(() => null);
-  if (picture) download(picture, `${FILE_NAME}.${format}`);
+  if (picture) await saveFile(picture, `${FILE_NAME}.${format}`);
   else setNotice("The picture couldn't be made. The board may be too large for this browser.");
 }
 
@@ -335,11 +356,10 @@ async function exportFile(): Promise<void> {
   const { elements, setNotice } = useBoardStore.getState();
   const images = await getPictureData(elements);
   const text = serializeBoard(elements, images);
-  download(new Blob([text], { type: "application/json" }), `${FILE_NAME}.json`);
-
   const isIncomplete = elements.some(
     (element) => element.type === "image" && !images.has(element.imageId),
   );
+  await saveFile(new Blob([text], { type: "application/json" }), `${FILE_NAME}.json`);
   if (isIncomplete) setNotice("Some pictures couldn't be found, so they aren't in the file.");
   else if (text.length > MAX_FILE_SIZE) {
     setNotice("This file is too large to import again. Try splitting the board in two.");
@@ -378,14 +398,4 @@ async function importFile(file: File): Promise<void> {
   select([]);
   commitElements(adopted.elements);
   showWholeBoard();
-}
-
-function download(content: Blob, name: string): void {
-  const url = URL.createObjectURL(content);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  // Some browsers start reading the file only after the click has finished.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { isAppleTouchDevice } from "./components/device";
 import "./assets/fonts/patrick-hand.css";
 import "./index.css";
 import { loadTextFont } from "./render/textLayout";
@@ -16,6 +17,9 @@ loadSavedBoard();
 startAutosave();
 startThemeSync();
 startPreferences();
+
+// Safari may otherwise clear boards that haven't been opened for a while.
+if (isAppleTouchDevice()) void navigator.storage?.persist?.().catch(() => {});
 
 createRoot(root).render(
   <StrictMode>

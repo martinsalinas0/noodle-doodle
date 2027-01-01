@@ -1,4 +1,9 @@
+/* Toolbars that need less room, for phones and very low windows, are called compact below. */
 :root {
+  /* How much of the top is taken up by the drawing tools. */
+  --toolbar-space: 68px;
+  /* How much of the bottom is taken up by the buttons on small screens. */
+  --controls-space: 66px;
   /* light-dark() follows color-scheme, which follows the device unless a theme is chosen. */
   color-scheme: light dark;
 
@@ -43,6 +48,23 @@ body {
   background: var(--board);
   /* Stop the browser's own swipe navigation and bounce. */
   overscroll-behavior: none;
+  /* The board has its own zoom. Zooming the page would push the toolbars off the screen. */
+  touch-action: pan-x pan-y;
+  /* Long presses would otherwise select the buttons. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.compact-only {
+  display: none;
 }
 
 .board-area {
@@ -126,7 +148,7 @@ body {
 }
 
 .find-bar {
-  top: calc(max(12px, env(safe-area-inset-top)) + 68px);
+  top: calc(max(12px, env(safe-area-inset-top)) + var(--toolbar-space));
   left: 50%;
   z-index: 1;
   align-items: center;
@@ -213,8 +235,10 @@ body {
   cursor: pointer;
 }
 
-.text-button:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .text-button:hover {
+    background: var(--hover);
+  }
 }
 
 .text-button.danger {
@@ -229,7 +253,7 @@ body {
 
 .notices {
   position: fixed;
-  top: calc(max(12px, env(safe-area-inset-top)) + 68px);
+  top: calc(max(12px, env(safe-area-inset-top)) + var(--toolbar-space));
   z-index: 1;
   left: 50%;
   display: grid;
@@ -243,7 +267,7 @@ body {
 
 /* Below the search bar while that is open. */
 .find-bar ~ .notices {
-  top: calc(max(12px, env(safe-area-inset-top)) + 134px);
+  top: calc(max(12px, env(safe-area-inset-top)) + var(--toolbar-space) + 66px);
 }
 
 .notices p {
@@ -438,8 +462,10 @@ body {
   cursor: pointer;
 }
 
-.style-fold:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .style-fold:hover {
+    background: var(--hover);
+  }
 }
 
 .style-fold svg,
@@ -484,8 +510,10 @@ body {
   touch-action: manipulation;
 }
 
-.style-option:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .style-option:hover {
+    background: var(--hover);
+  }
 }
 
 .style-option[aria-pressed="true"] {
@@ -592,7 +620,7 @@ body {
 }
 
 /* On larger screens the button takes the place of the folded panel. */
-@media (width >= 760px) {
+@media (width >= 760px) and (height >= 500px) {
   .style-toggle[data-folded="true"] {
     top: max(12px, env(safe-area-inset-top));
     right: auto;
@@ -616,36 +644,62 @@ body {
 
 /* Here the zoom buttons would run into the selection actions. */
 @media (width < 900px) {
-  .zoom-controls {
+  body:has(.selection-actions) .zoom-controls {
     display: none;
   }
 }
 
-/* Small screens stack the bottom controls and tuck the style panel behind a button. */
-@media (width < 760px) {
-  .history-controls {
-    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 68px);
+/* Bigger targets for fingers. */
+@media (pointer: coarse) {
+  .style-option {
+    min-width: 40px;
+    height: 40px;
   }
 
-  .style-toggle {
+  .style-fold,
+  .text-button,
+  .menu-panel label {
+    min-height: 44px;
+  }
+
+  /* Short sections share a row, so that the panel covers less of the board. */
+  .style-panel {
     display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    width: 319px;
   }
 
-  .selection-actions {
-    left: max(16px, env(safe-area-inset-left));
-    max-width: calc(100vw - 100px);
-    transform: none;
+  .style-fold {
+    flex: 1 0 100%;
   }
 
-  /* Shrinks its buttons rather than running off the narrowest screens. */
-  .toolbar {
-    width: max-content;
-    max-width: calc(100vw - 12px);
+  /* Safari zooms in on anything smaller when it gets the focus. */
+  .find-bar input,
+  .board-list input {
+    font-size: 16px;
+  }
+}
+
+/* The bigger style panel needs more width to fit beside the toolbar. */
+@media (pointer: coarse) and (width < 1320px) {
+  .style-panel {
+    top: calc(max(12px, env(safe-area-inset-top)) + 70px);
+    max-height: calc(100dvh - 180px);
+  }
+}
+
+/*
+ * Compact: everything but the drawing tools is in one row at the bottom, within reach of a thumb,
+ * and the style panel opens from a button.
+ */
+@media (width < 760px), (height < 500px) {
+  .compact-only {
+    display: block;
   }
 
-  :is(.toolbar, .selection-actions) .icon-button {
-    flex: 0 1 44px;
-    min-width: 0;
+  .zoom-controls {
+    display: none;
   }
 
   .menu-toggle {
@@ -656,14 +710,29 @@ body {
   .menu-panel {
     top: auto;
     bottom: calc(max(16px, env(safe-area-inset-bottom)) + 66px);
+    max-height: calc(100dvh - 94px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+
+  .style-toggle {
+    right: calc(max(16px, env(safe-area-inset-right)) + 66px);
+    bottom: max(16px, env(safe-area-inset-bottom));
+    display: flex;
   }
 
   .style-panel {
     top: auto;
-    right: max(16px, env(safe-area-inset-right));
-    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 136px);
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--controls-space));
     left: auto;
-    max-height: calc(100dvh - 240px);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    width: 306px;
+    max-width: calc(100vw - 24px);
+    max-height: calc(
+      100dvh - var(--toolbar-space) - var(--controls-space) - 40px - env(safe-area-inset-top) -
+        env(safe-area-inset-bottom)
+    );
   }
 
   .style-panel[data-open="false"] {
@@ -677,6 +746,64 @@ body {
   .style-option {
     min-width: 38px;
     height: 38px;
+  }
+
+  .selection-actions {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 66px);
+    gap: 2px;
+    max-width: calc(100vw - 24px);
+  }
+
+  .selection-actions > .icon-button {
+    flex: 0 1 44px;
+    min-width: 0;
+  }
+
+  :root:has(.selection-actions) {
+    --controls-space: 132px;
+  }
+}
+
+/* Wide enough for the selection actions to join that row. */
+@media (660px <= width < 760px), (width >= 660px) and (height < 500px) {
+  .selection-actions {
+    bottom: max(16px, env(safe-area-inset-bottom));
+    left: calc(max(16px, env(safe-area-inset-left)) + 115px);
+    transform: none;
+  }
+
+  :root:has(.selection-actions) {
+    --controls-space: 66px;
+  }
+}
+
+/* A phone held sideways has no height to spare. */
+@media (height < 500px) {
+  .style-panel {
+    width: 612px;
+  }
+}
+
+/* Two rows of full-size tools are easier to hit than one row of tiny ones. */
+@media (width < 600px) {
+  :root {
+    --toolbar-space: 116px;
+  }
+
+  .toolbar {
+    display: grid;
+    grid-template-columns: repeat(6, 44px);
+  }
+
+  .arrange-panel {
+    display: grid;
+    grid-template-columns: repeat(4, 44px);
+  }
+}
+
+@media (width < 340px) {
+  .style-option {
+    min-width: 36px;
   }
 }
 
@@ -757,6 +884,13 @@ button:focus-visible > .tooltip {
   }
 }
 
+/* Without a mouse, there is most likely no keyboard either. */
+@media (hover: none) {
+  kbd.menu-value {
+    display: none;
+  }
+}
+
 /* It would cover the menu that the button just opened. */
 button[aria-expanded="true"] > .tooltip {
   display: none;
@@ -776,8 +910,10 @@ button[aria-expanded="true"] > .tooltip {
   touch-action: manipulation;
 }
 
-.icon-button:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .icon-button:hover {
+    background: var(--hover);
+  }
 }
 
 .icon-button[aria-disabled="true"] {
