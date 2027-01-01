@@ -97,18 +97,25 @@ test.describe("turning", () => {
   });
 
   test("turned text is edited right where it is drawn", async ({ page }) => {
-    const text: TextElement = { ...createText(identity, { x: 400, y: 300 }), id: "t", text: "Noodle soup", width: 130, angle: 0.5 };
-    await setElements(page, [text]);
-    await page.evaluate(async () => {
-      const path = "/src/store/store.ts";
-      const { useBoardStore } = await import(path);
-      useBoardStore.getState().commitElements([...useBoardStore.getState().elements]);
-    });
+    // Typed, so that it is measured with the fonts of this computer.
+    await setElements(page, []);
+    await page.keyboard.press("t");
+    await page.mouse.click(400, 300);
+    await page.keyboard.type("Noodle soup");
+    await page.keyboard.press("Escape");
+    const [level] = (await getElements(page)) as [TextElement];
+    await setElements(page, [{ ...level, id: "t", angle: 0.5 }]);
+    await page.keyboard.press("v");
+    await pause(page);
     const before = await byId(page, "t");
-    await page.mouse.dblclick(before.x + before.width / 2, before.y + before.height / 2);
+    const middle = { x: before.x + before.width / 2, y: before.y + before.height / 2 };
+    await page.mouse.dblclick(middle.x, middle.y);
     await expect(typed(page)).toBeFocused();
-    const overlap = await typed(page).boundingBox();
-    expect(overlap!.x + overlap!.width / 2).toBeCloseTo(before.x + before.width / 2 + 6, -1);
+    const editor = (await typed(page).boundingBox())!;
+    // Room for the caret, half a letter wide, makes the editor longer at its end.
+    const extra = level.fontSize / 4;
+    expect(Math.abs(editor.x + editor.width / 2 - middle.x - extra * Math.cos(0.5))).toBeLessThan(1);
+    expect(Math.abs(editor.y + editor.height / 2 - middle.y - extra * Math.sin(0.5))).toBeLessThan(1);
     await page.keyboard.press("Escape");
     expect((await byId(page, "t")).angle).toBe(0.5);
 
@@ -317,9 +324,17 @@ test("the laser pointer glows, fades away, and changes nothing", async ({ page }
   await page.keyboard.press("b");
   await expect(page.getByRole("group", { name: "Style options" })).toBeHidden();
   const area = [600, 380, 220, 60];
+  // Stops the clock, or the line could be gone before a slow computer has looked at it.
+  await page.evaluate(() => {
+    const now = performance.now();
+    performance.now = () => now;
+  });
   await drag(page, { x: 620, y: 400 }, { x: 800, y: 420 });
   expect(await countPixels(page, "red", area)).toBeGreaterThan(200);
-  await expect.poll(() => countPixels(page, "red", area), { timeout: 4000 }).toBe(0);
+  await page.evaluate(() => {
+    Reflect.deleteProperty(performance, "now");
+  });
+  await expect.poll(() => countPixels(page, "red", area)).toBe(0);
   expect(await getElements(page)).toEqual([a]);
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
 });
