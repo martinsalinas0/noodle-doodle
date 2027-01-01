@@ -4,7 +4,7 @@ import type { Drawable, Options } from "roughjs/bin/core";
 import { FILL_GAP, NOTE_COLOR, PEN_WIDTH_SCALE } from "../core/elements";
 import { diamondCorners } from "../core/geometry";
 import { headOf } from "../core/rotation";
-import { bendOf, curveControl, routePath } from "../core/route";
+import { bendOf, curveControl, leanOf, routePath } from "../core/route";
 import { themeColor, type Theme } from "../core/theme";
 import type { DoodleElement, LineElement, Point, StrokeStyle } from "../core/types";
 
@@ -74,7 +74,7 @@ export function sketch(element: DoodleElement, theme: Theme): SketchPath[] {
 function drawLine(element: LineElement, options: Options): Drawable {
   const [start, end] = element.points;
   if (element.route === "curved") {
-    const control = curveControl(start, end, bendOf(element));
+    const control = curveControl(start, end, bendOf(element), leanOf(element));
     const way = `M${start.x} ${start.y} Q${control.x} ${control.y} ${end.x} ${end.y}`;
     return generator.path(way, options);
   }

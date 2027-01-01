@@ -156,6 +156,48 @@ test.describe("eraser", () => {
     await undo(page);
     expect(await getElements(page)).toEqual([a, b]);
   });
+
+  test("can erase only what it touches, as one undo, and remembers that", async ({ page }) => {
+    await page.keyboard.press("p");
+    await drag(page, { x: 400, y: 300 }, { x: 800, y: 300 });
+    const [stroke] = await getElements(page);
+    await setElements(page, [a, stroke!]);
+    await page.keyboard.press("e");
+    await pick(page, "Erase only where I touch");
+
+    await page.mouse.move(500, 200);
+    await page.mouse.down();
+    await page.mouse.move(500, 400);
+    expect(await getPreview(page)).toHaveLength(3);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    expect(await getElements(page)).toEqual([a, stroke]);
+
+    await page.mouse.move(500, 200);
+    await page.mouse.down();
+    await page.mouse.move(500, 400);
+    await page.mouse.move(700, 400);
+    await page.mouse.move(700, 200);
+    await page.mouse.up();
+    const [shape, ...pieces] = await getElements(page);
+    expect(shape).toEqual(a);
+    expect(pieces).toHaveLength(3);
+    // 8 pixels for the eraser, and half the thickness of the stroke.
+    expect(pieces[0]!.x + pieces[0]!.width).toBeCloseTo(500 - 10.5, 0);
+    expect(pieces[1]!.x).toBeCloseTo(500 + 10.5, 0);
+    await undo(page);
+    expect(await getElements(page)).toEqual([a, stroke]);
+
+    await page.reload();
+    await openBoard(page);
+    await page.keyboard.press("e");
+    const whole = page.getByRole("button", { name: "Erase the whole thing" });
+    await expect(whole).toHaveAttribute("aria-pressed", "false");
+    await whole.click();
+    await setElements(page, [a, stroke!]);
+    await page.mouse.click(600, 300);
+    expect(await getElements(page)).toEqual([a]);
+  });
 });
 
 test.describe("arrows attached to shapes", () => {
@@ -519,6 +561,8 @@ test.describe("shapes and styles", () => {
     await page.mouse.click(530, 320);
     expect(await titles()).toEqual(["Stroke", "Width", "Opacity"]);
     await page.keyboard.press("e");
+    expect(await titles()).toEqual(["Eraser"]);
+    await page.keyboard.press("b");
     await expect(panel).toBeHidden();
     await page.keyboard.press("d");
     expect(await titles()).toEqual(["Stroke", "Fill", "Width", "Line style", "Opacity"]);

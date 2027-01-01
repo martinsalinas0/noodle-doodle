@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { alignElements, spaceOut } from "./arrange";
 import { expandSelection, groupElements, setLocked, syncElements, withLabels } from "./attachments";
+import { eraseAlong } from "./erase";
 import { createBox, createIdentity, createLine, createNote, createPen, createText, DEFAULT_STYLE, restyleElement } from "./elements";
 import { endsOf } from "./route";
 import { parseBoard, serializeBoard } from "./serialize";
@@ -61,6 +62,7 @@ it("random edits never leave a board that is unsettled or can't be opened again"
         () => groupElements(board, ids, `g${step}`),
         () => setLocked(board, withLabels(board, ids), random() > 0.5),
         () => board.length < 60 ? [...board, ...copyElements(board, withLabels(board, ids), delta)] : board,
+        () => eraseAlong(board, at(), at(), 2 + random() * 15),
         () => board.filter((one) => one !== target || board.length < 6),
       ];
       board = syncElements(from(edits)(), fitText);

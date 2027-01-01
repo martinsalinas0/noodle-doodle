@@ -64,6 +64,11 @@ export type DoodleElement =
        * elbows, how far along the turn is, from 0 to 1.
        */
       bend?: number;
+      /**
+       * For curves, how far the middle is moved along the line, as a fraction of its length. Only
+       * pieces of an erased curve have one.
+       */
+      lean?: number;
       /** Which way an attached elbow leaves and arrives. Others go the longer way first. */
       axis?: "x" | "y";
       /** Only arrows attach to other elements. */

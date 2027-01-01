@@ -1,17 +1,53 @@
 import { expandSelection, withLabels } from "../core/attachments";
+import { eraseAlong } from "../core/erase";
 import { hitsElement } from "../core/hitTest";
 import { removeElements } from "../core/transform";
 import type { DoodleElement, Vec } from "../core/types";
-import { HIT_TOLERANCE } from "./reach";
+import { ERASER_RADIUS, HIT_TOLERANCE } from "./reach";
 import type { Tool, ToolContext, ToolEvent } from "./types";
 
 /** How visible things are that will be erased on release. */
 const FADED_OPACITY = 0.2;
 
-let gesture: { last: Vec; erased: Set<string>; faded: Map<string, DoodleElement> } | null = null;
+/** Shows exactly how much the eraser rubs out. Readable on light and dark boards. */
+const ROUND_CURSOR = createRoundCursor(ERASER_RADIUS.fine);
 
-function erase(event: ToolEvent, { elements, setPreview }: ToolContext): void {
+type WholeGesture = { last: Vec; erased: Set<string>; faded: Map<string, DoodleElement> };
+/** `left` is the board without the parts that were touched so far. */
+type TouchedGesture = { last: Vec; left: readonly DoodleElement[] };
+
+let gesture: WholeGesture | TouchedGesture | null = null;
+
+function createRoundCursor(radius: number): string {
+  const middle = radius + 2;
+  const circle = (color: string, width: number) =>
+    `<circle cx="${middle}" cy="${middle}" r="${radius}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
+  const size = middle * 2;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">${circle("#fff", 3)}${circle("#1f1d1a", 1.5)}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${middle} ${middle}, crosshair`;
+}
+
+function erase(event: ToolEvent, context: ToolContext): void {
   if (!gesture) return;
+  if ("left" in gesture) eraseTouched(gesture, event, context);
+  else eraseWhole(gesture, event, context);
+}
+
+function eraseTouched(gesture: TouchedGesture, event: ToolEvent, { setPreview }: ToolContext): void {
+  const radius = ERASER_RADIUS[event.coarse ? "coarse" : "fine"] / event.zoom;
+  const before = gesture.left;
+  for (const point of event.path) {
+    gesture.left = eraseAlong(gesture.left, gesture.last, point, radius);
+    gesture.last = point;
+  }
+  if (gesture.left !== before) setPreview(gesture.left);
+}
+
+function eraseWhole(
+  gesture: WholeGesture,
+  event: ToolEvent,
+  { elements, setPreview }: ToolContext,
+): void {
   const { erased, faded } = gesture;
   const tolerance = HIT_TOLERANCE[event.coarse ? "coarse" : "fine"] / event.zoom;
   const sizeBefore = erased.size;
@@ -50,7 +86,10 @@ export const eraserTool: Tool = {
   label: "Eraser",
   shortcut: "E",
   onPointerDown(event, context) {
-    gesture = { last: event.world, erased: new Set(), faded: new Map() };
+    gesture =
+      context.eraserMode === "touched"
+        ? { last: event.world, left: context.elements }
+        : { last: event.world, erased: new Set(), faded: new Map() };
     erase(event, context);
   },
   onPointerMove(event, context) {
@@ -59,13 +98,19 @@ export const eraserTool: Tool = {
   onPointerUp(event, context) {
     if (!gesture) return;
     erase({ ...event, path: [event.world] }, context);
-    const { erased } = gesture;
+    const finished = gesture;
     gesture = null;
     const { elements, commitElements } = context;
+    if ("left" in finished) {
+      commitElements(finished.left);
+      return;
+    }
+    const { erased } = finished;
     commitElements(erased.size > 0 ? removeElements(elements, erased) : elements);
   },
   onCancel(context) {
     gesture = null;
     context.setPreview(null);
   },
+  getCursor: (_event, { eraserMode }) => (eraserMode === "touched" ? ROUND_CURSOR : "crosshair"),
 };

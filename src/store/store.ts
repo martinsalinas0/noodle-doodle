@@ -15,6 +15,7 @@ import {
 import { alignElements, spaceOut, type Alignment } from "../core/arrange";
 import type { Backdrop } from "../core/backdrop";
 import { createId, DEFAULT_STYLE, restyleElement, type StyleChoices } from "../core/elements";
+import type { EraserMode } from "../core/erase";
 import type { Rect } from "../core/geometry";
 import {
   EMPTY_HISTORY,
@@ -85,6 +86,7 @@ type BoardState = {
   backdrop: Backdrop;
   /** True while the style panel is tucked away. */
   isStyleFolded: boolean;
+  eraserMode: EraserMode;
   /** The fading line of the laser pointer. */
   laser: readonly LaserPoint[];
   isFinding: boolean;
@@ -112,6 +114,7 @@ type BoardState = {
   setThemeChoice: (themeChoice: ThemeChoice) => void;
   setBackdrop: (backdrop: Backdrop) => void;
   setStyleFolded: (isStyleFolded: boolean) => void;
+  setEraserMode: (eraserMode: EraserMode) => void;
   addLaser: (points: readonly Vec[], isStart: boolean) => void;
   setFinding: (isFinding: boolean) => void;
   setFound: (foundId: string | null) => void;
@@ -159,6 +162,7 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
   theme: "light",
   backdrop: "dots",
   isStyleFolded: false,
+  eraserMode: "whole",
   laser: [],
   isFinding: false,
   foundId: null,
@@ -199,6 +203,7 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
   setThemeChoice: (themeChoice) => set({ themeChoice }),
   setBackdrop: (backdrop) => set({ backdrop }),
   setStyleFolded: (isStyleFolded) => set({ isStyleFolded }),
+  setEraserMode: (eraserMode) => set({ eraserMode }),
   addLaser: (points, isStart) =>
     set(({ laser }) => {
       const time = performance.now();

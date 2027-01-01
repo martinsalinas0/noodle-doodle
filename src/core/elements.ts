@@ -219,7 +219,10 @@ export function restyleElement<T extends DoodleElement>(
     if (value === usualChoice(key, element)) delete next[key];
     else next[key] = value;
     // The same bend would mean something else on another kind of line.
-    if (key === "route") delete next.bend;
+    if (key === "route") {
+      delete next.bend;
+      delete next.lean;
+    }
   }
   return next as T;
 }

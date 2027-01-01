@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { withLabels } from "../core/attachments";
 import { appliesTo, NOTE_COLOR, styleOf, type StyleChoices } from "../core/elements";
+import { ERASER_MODES } from "../core/erase";
 import {
   FILL_COLORS,
   FONT_SIZES,
@@ -32,6 +33,8 @@ export function StylePanel() {
   const applyStyle = useBoardStore((state) => state.applyStyle);
   const isFolded = useBoardStore((state) => state.isStyleFolded);
   const setFolded = useBoardStore((state) => state.setStyleFolded);
+  const eraserMode = useBoardStore((state) => state.eraserMode);
+  const setEraserMode = useBoardStore((state) => state.setEraserMode);
   // Only matters on small screens, where the panel would cover the board.
   const [isOpen, setIsOpen] = useState(false);
 
@@ -43,8 +46,9 @@ export function StylePanel() {
   const labels = elements.filter(({ id }) => labelIds.has(id) && !selectedIds.has(id));
   /** Each picking session of a custom color is undone as one change. */
   const pickCount = useRef(0);
-  const isDrawing = toolId !== "select" && toolId !== "eraser" && toolId !== "laser";
-  if (!isDrawing && targets.length === 0) return null;
+  const isErasing = toolId === "eraser";
+  const isDrawing = toolId !== "select" && !isErasing && toolId !== "laser";
+  if (!isDrawing && !isErasing && targets.length === 0) return null;
 
   const defaultType = isDrawing && targets.length === 0 ? toolId : null;
   const targetsFor = (key: keyof StyleChoices): DoodleElement[] =>
@@ -157,6 +161,25 @@ export function StylePanel() {
             <path d="m14.6 6.3-5.8 5.8 6 5.7" />
           </svg>
         </button>
+        {isErasing && (
+          <Section title="Eraser" isStacked>
+            {ERASER_MODES.map(({ value, name, label }) => (
+              <button
+                key={value}
+                type="button"
+                className="style-option"
+                aria-label={label}
+                aria-pressed={eraserMode === value}
+                onClick={() => setEraserMode(value)}
+              >
+                {name}
+              </button>
+            ))}
+            {eraserMode === "touched" && (
+              <p>Cuts pen strokes, lines, and arrows. Shapes, text, and pictures stay.</p>
+            )}
+          </Section>
+        )}
         {isOffered("strokeColor") && (
           <Section title="Stroke">
             {STROKE_COLORS.map(({ name, value }) =>
@@ -229,12 +252,14 @@ export function StylePanel() {
             )}
           </Section>
         )}
-        <Section title="Opacity">
-          {OPACITIES.map((value) => {
-            const percent = Math.round(value * 100);
-            return option("opacity", value, `${percent}% opacity`, percent);
-          })}
-        </Section>
+        {isOffered("opacity") && (
+          <Section title="Opacity">
+            {OPACITIES.map((value) => {
+              const percent = Math.round(value * 100);
+              return option("opacity", value, `${percent}% opacity`, percent);
+            })}
+          </Section>
+        )}
       </div>
     </div>
   );
@@ -248,9 +273,17 @@ function Icon({ path }: { path: string }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({
+  title,
+  isStacked,
+  children,
+}: {
+  title: string;
+  isStacked?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="style-section" role="group" aria-label={title}>
+    <div className="style-section" data-stacked={isStacked} role="group" aria-label={title}>
       <span aria-hidden="true">{title}</span>
       <div>{children}</div>
     </div>

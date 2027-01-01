@@ -22,7 +22,7 @@ import {
   toWorld,
   withAngle,
 } from "./rotation";
-import { bendOf, curveControl, endsOf, routeOf } from "./route";
+import { bendOf, curveControl, endsOf, leanOf, routeOf } from "./route";
 import type { FitText } from "./transform";
 import type { Binding, DoodleElement, LineElement, TextElement, Vec } from "./types";
 
@@ -323,7 +323,7 @@ function approaches(
   if (axis === "x") return [{ x: end.x, y: start.y }, { x: start.x, y: end.y }];
   if (axis === "y") return [{ x: start.x, y: end.y }, { x: end.x, y: start.y }];
   if (routeOf(line) !== "curved") return [end, start];
-  const control = curveControl(start, end, bendOf(line));
+  const control = curveControl(start, end, bendOf(line), leanOf(line));
   return [control, control];
 }
 
