@@ -14,6 +14,7 @@ and no server.
 - Rectangles, ellipses, diamonds, lines, arrows, freehand pen, text, sticky notes, and pictures
 - Straight, curved, and elbow arrows that stay attached to shapes, and text inside shapes (double-click one to type)
 - Select, move, resize, rotate, lock, line up, group, duplicate, reorder, erase, copy, and paste
+- An eraser that takes whole things, or only the parts it touches
 - Guides that snap things into line
 - Text boxes that wrap to any width
 - Find text anywhere on the board

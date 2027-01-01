@@ -160,10 +160,11 @@ function parseElement(data: unknown): DoodleElement | null {
       const startBinding = parseBinding(data.startBinding);
       const endBinding = parseBinding(data.endBinding);
       if (startBinding === null || endBinding === null) return null;
-      const { route, bend, axis } = data;
+      const { route, bend, lean, axis } = data;
       if (
         !isOneOf(route, [undefined, "straight", "curved", "elbow"]) ||
         !(bend === undefined || isNumber(bend, -MAX_CURVE, MAX_CURVE)) ||
+        !(lean === undefined || isNumber(lean, -MAX_CURVE, MAX_CURVE)) ||
         // An elbow can only turn between its ends.
         (route === "elbow" && typeof bend === "number" && (bend < 0 || bend > 1)) ||
         !isOneOf(axis, [undefined, "x", "y"])
@@ -176,6 +177,7 @@ function parseElement(data: unknown): DoodleElement | null {
         points: [start, end] as [Point, Point],
         ...(route !== undefined && { route }),
         ...(bend !== undefined && { bend }),
+        ...(lean !== undefined && { lean }),
         ...(axis !== undefined && { axis }),
       };
       // Turned by moving the ends instead.

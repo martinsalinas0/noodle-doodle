@@ -6,3 +6,5 @@ export const ATTACH_REACH = 12;
 export const SNAP_REACH = 6;
 /** How far off a click may be and still count. */
 export const HIT_TOLERANCE = { fine: 6, coarse: 12 };
+/** The radius of the eraser when it only erases what it touches. */
+export const ERASER_RADIUS = { fine: 8, coarse: 12 };

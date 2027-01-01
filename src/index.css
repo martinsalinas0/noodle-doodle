@@ -459,6 +459,15 @@ body {
   margin: 3px -3px 0;
 }
 
+.style-section[data-stacked="true"] > div {
+  display: grid;
+  max-width: 176px;
+}
+
+.style-section[data-stacked="true"] p {
+  margin: 4px 4px 2px;
+}
+
 .style-option {
   display: grid;
   flex: none;

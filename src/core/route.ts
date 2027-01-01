@@ -16,6 +16,10 @@ export function bendOf(line: LineElement): number {
   return line.bend ?? (line.route === "elbow" ? DEFAULT_TURN : DEFAULT_CURVE);
 }
 
+export function leanOf(line: LineElement): number {
+  return line.lean ?? 0;
+}
+
 /** Both ends in world coordinates. */
 export function endsOf({ x, y, points }: LineElement): [Vec, Vec] {
   const [start, end] = points;
@@ -26,10 +30,12 @@ export function endsOf({ x, y, points }: LineElement): [Vec, Vec] {
 }
 
 /** The point that pulls a curve toward it. The curve itself passes halfway to it. */
-export function curveControl(start: Vec, end: Vec, bend: number): Vec {
+export function curveControl(start: Vec, end: Vec, bend: number, lean: number): Vec {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
   return {
-    x: (start.x + end.x) / 2 - (end.y - start.y) * bend * 2,
-    y: (start.y + end.y) / 2 + (end.x - start.x) * bend * 2,
+    x: (start.x + end.x) / 2 + (dx * lean - dy * bend) * 2,
+    y: (start.y + end.y) / 2 + (dy * lean + dx * bend) * 2,
   };
 }
 
@@ -46,7 +52,7 @@ export function routePath(line: LineElement): Vec[] {
     case "straight":
       return [start, end];
     case "curved": {
-      const control = curveControl(start, end, bend);
+      const control = curveControl(start, end, bend, leanOf(line));
       return Array.from({ length: CURVE_STEPS + 1 }, (_, step) => {
         const t = step / CURVE_STEPS;
         const blend = (a: number, b: number, c: number) =>
@@ -78,7 +84,7 @@ export function bendHandleOf(line: LineElement): Vec | null {
   const [start, end] = endsOf(line);
   const bend = bendOf(line);
   if (line.route === "curved") {
-    const control = curveControl(start, end, bend);
+    const control = curveControl(start, end, bend, leanOf(line));
     return {
       x: (start.x + end.x) / 4 + control.x / 2,
       y: (start.y + end.y) / 4 + control.y / 2,
