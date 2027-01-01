@@ -1,10 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { layoutLabel } from "../core/attachments";
 import { worldToScreen } from "../core/camera";
-import { TEXT_LINE_HEIGHT } from "../core/elements";
+import { styleOf, TEXT_LINE_HEIGHT } from "../core/elements";
+import { angleOf, centerOf } from "../core/rotation";
 import { themeColor } from "../core/theme";
+import { alignShare, refitText } from "../core/transform";
 import type { TextElement } from "../core/types";
-import { fitText, TEXT_FONT_FAMILY } from "../render/textLayout";
+import { fitText, fontFamily } from "../render/textLayout";
 import { useBoardStore } from "../store/store";
 
 export function TextEditor() {
@@ -34,13 +36,15 @@ function TextArea({ element }: { element: TextElement }) {
   const finish = () => finishTextEdit(text);
   const typed = { ...element, text };
   // Text inside a shape stays in the middle of it while it grows.
-  const placed = container ? layoutLabel(typed, container, fitText) : fitText(typed);
-  const position = worldToScreen(placed, camera);
+  const placed = container ? layoutLabel(typed, container, fitText) : refitText(typed, fitText);
   const isWrapped = placed.wrapWidth !== undefined;
   // A textarea cuts off whatever sticks out of it, such as the tail of a j.
   const padding = fontSize / 2;
-  const left = position.x - padding * camera.zoom;
-  const top = position.y - padding * camera.zoom;
+  // Without wrapping, leaves room for the caret at the end of the longest line.
+  const caretRoom = isWrapped ? 0 : fontSize / 2;
+  const middle = worldToScreen(centerOf(placed), camera);
+  const left = -placed.width / 2 - padding - caretRoom * alignShare(element);
+  const top = -placed.height / 2 - padding;
 
   return (
     <textarea
@@ -67,17 +71,18 @@ function TextArea({ element }: { element: TextElement }) {
         if (document.activeElement !== event.currentTarget) finish();
       }}
       style={{
-        // Laid out in world units and scaled as a whole, so lines and letters
+        // Laid out in world units, then scaled and turned as a whole, so lines and letters
         // fall in the same places at every zoom, just like on the canvas.
-        transform: `translate(${left}px, ${top}px) scale(${camera.zoom})`,
+        transform:
+          `translate(${middle.x}px, ${middle.y}px) scale(${camera.zoom}) ` +
+          `rotate(${angleOf(placed)}rad) translate(${left}px, ${top}px)`,
         whiteSpace: isWrapped ? "pre-wrap" : "pre",
         boxSizing: "content-box",
         padding,
-        // Without wrapping, leaves room for the caret at the end of the longest line.
-        width: isWrapped ? placed.width : placed.width + fontSize / 2,
+        width: placed.width + caretRoom,
         height: placed.height,
-        textAlign: container ? "center" : "left",
-        fontFamily: TEXT_FONT_FAMILY,
+        textAlign: styleOf(element, "textAlign"),
+        fontFamily: fontFamily(element),
         fontSize,
         lineHeight: `${fontSize * TEXT_LINE_HEIGHT}px`,
         color: themeColor(element.strokeColor, theme),

@@ -1,4 +1,5 @@
 import { boundsOf, type Rect } from "./geometry";
+import { isLine } from "./rotation";
 import type { ResizeHandleId } from "./transform";
 import type { DoodleElement, Vec } from "./types";
 
@@ -14,7 +15,7 @@ const ROUNDING = 1e-6;
 export function canAlign(element: DoodleElement): boolean {
   const { type } = element;
   if (type === "text") return element.containerId === undefined;
-  return type !== "line" && type !== "arrow" && type !== "pen";
+  return !isLine(element) && type !== "pen";
 }
 
 /**

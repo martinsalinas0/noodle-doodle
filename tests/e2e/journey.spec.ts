@@ -7,6 +7,10 @@ import type { DoodleFile } from "../../src/core/types";
 
 async function download(page: Page, item: string) {
   await page.getByRole("button", { name: "Board menu" }).click();
+  const section = page.getByRole("button", { name: "Save a picture" });
+  if (/^Save/.test(item) && (await section.getAttribute("aria-expanded")) === "false") {
+    await section.click();
+  }
   const [file] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: item }).click(),

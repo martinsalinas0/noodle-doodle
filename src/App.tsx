@@ -1,5 +1,6 @@
 import { BoardMenu } from "./components/BoardMenu";
 import { Canvas } from "./components/Canvas";
+import { FindBar } from "./components/FindBar";
 import { HistoryControls } from "./components/HistoryControls";
 import { Notice } from "./components/Notice";
 import { SelectionActions } from "./components/SelectionActions";
@@ -19,6 +20,7 @@ export function App() {
       <HistoryControls />
       <ZoomControls />
       <BoardMenu />
+      <FindBar />
       <Notice />
     </>
   );

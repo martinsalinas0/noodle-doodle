@@ -101,9 +101,15 @@ function distanceToSegment(point: Vec, from: Vec, to: Vec): number {
   return Math.hypot(point.x - (from.x + t * dx), point.y - (from.y + t * dy));
 }
 
-/** The head of an arrow as a path: one side, the tip, the other side. */
-export function arrowHead(start: Vec, end: Vec): [Vec, Vec, Vec] {
-  const length = Math.hypot(end.x - start.x, end.y - start.y);
+/**
+ * The head of an arrow that arrives from `start`, as a path: one side, the tip, the other side.
+ * `length` is that of the whole arrow, since short ones get a smaller head.
+ */
+export function arrowHead(
+  start: Vec,
+  end: Vec,
+  length = Math.hypot(end.x - start.x, end.y - start.y),
+): [Vec, Vec, Vec] {
   const angle = Math.atan2(end.y - start.y, end.x - start.x);
   const size = Math.min(ARROW_HEAD_LENGTH, length / 2);
   const side = (offset: number): Vec => ({

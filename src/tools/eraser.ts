@@ -26,7 +26,7 @@ function erase(event: ToolEvent, { elements, setPreview }: ToolContext): void {
         y: last.y + ((point.y - last.y) * step) / steps,
       };
       for (const element of elements) {
-        if (erased.has(element.id) || !hitsElement(element, spot, tolerance)) continue;
+        if (element.locked || erased.has(element.id) || !hitsElement(element, spot, tolerance)) continue;
         // Text inside a shape can be erased by itself. Groups only go as a whole.
         const isLabel = element.type === "text" && element.containerId !== undefined;
         const ids = isLabel ? [element.id] : withLabels(elements, expandSelection(elements, [element.id]));

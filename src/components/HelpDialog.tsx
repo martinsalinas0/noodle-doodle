@@ -1,6 +1,7 @@
 import { tools } from "../tools";
 import { ADD_IMAGE_SHORTCUT } from "./addImages";
 import { Dialog } from "./Dialog";
+import { LOCK_SHORTCUT } from "./useShortcuts";
 
 const SHORTCUTS: readonly [keys: string, action: string][] = [
   ...tools.map(({ shortcut, label }): [string, string] => [shortcut, label]),
@@ -10,6 +11,7 @@ const SHORTCUTS: readonly [keys: string, action: string][] = [
   ["Ctrl/Cmd + scroll", "Zoom"],
   ["Shift while drawing", "Square, circle, or 45° line"],
   ["Ctrl/Cmd while dragging", "Don’t snap or attach"],
+  ["Shift while turning", "15° steps"],
   ["Shift + click", "Add to the selection"],
   ["Ctrl/Cmd + A", "Select all"],
   ["Arrow keys", "Nudge (Shift for further)"],
@@ -19,8 +21,13 @@ const SHORTCUTS: readonly [keys: string, action: string][] = [
   ["Ctrl/Cmd + D", "Duplicate"],
   ["Ctrl/Cmd + G", "Group"],
   ["Ctrl/Cmd + Shift + G", "Ungroup"],
+  [LOCK_SHORTCUT, "Lock or unlock"],
+  ["Ctrl/Cmd + F", "Find text"],
   ["Delete or Backspace", "Delete the selection"],
   ["Escape", "Cancel or deselect"],
+  ["Ctrl/Cmd + O", "Import board file"],
+  ["Ctrl/Cmd + S", "Export board file"],
+  ["?", "Keyboard shortcuts"],
 ];
 
 export function HelpDialog({ onClose }: { onClose: () => void }) {

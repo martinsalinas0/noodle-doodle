@@ -1,5 +1,6 @@
 import { canHoldArrows } from "./attachments";
 import { FILL_GAP, hasFill } from "./elements";
+import { MAX_CURVE } from "./route";
 import { withBindings } from "./transform";
 import type { BaseElement, Binding, Camera, DoodleElement, DoodleFile, Point } from "./types";
 
@@ -150,6 +151,7 @@ function parseElement(data: unknown): DoodleElement | null {
     case "rectangle":
     case "ellipse":
     case "diamond":
+    case "note":
       return { ...base, type: data.type };
     case "line":
     case "arrow": {
@@ -158,7 +160,26 @@ function parseElement(data: unknown): DoodleElement | null {
       const startBinding = parseBinding(data.startBinding);
       const endBinding = parseBinding(data.endBinding);
       if (startBinding === null || endBinding === null) return null;
-      const line = { ...base, type: data.type, points: [start, end] as [Point, Point] };
+      const { route, bend, axis } = data;
+      if (
+        !isOneOf(route, [undefined, "straight", "curved", "elbow"]) ||
+        !(bend === undefined || isNumber(bend, -MAX_CURVE, MAX_CURVE)) ||
+        // An elbow can only turn between its ends.
+        (route === "elbow" && typeof bend === "number" && (bend < 0 || bend > 1)) ||
+        !isOneOf(axis, [undefined, "x", "y"])
+      ) {
+        return null;
+      }
+      const line = {
+        ...base,
+        type: data.type,
+        points: [start, end] as [Point, Point],
+        ...(route !== undefined && { route }),
+        ...(bend !== undefined && { bend }),
+        ...(axis !== undefined && { axis }),
+      };
+      // Turned by moving the ends instead.
+      delete line.angle;
       return data.type === "line" ? line : withBindings(line, startBinding, endBinding);
     }
     case "pen": {
@@ -166,13 +187,15 @@ function parseElement(data: unknown): DoodleElement | null {
       return points && points.length > 0 ? { ...base, type: "pen", points } : null;
     }
     case "text": {
-      const { text, fontSize, wrapWidth, minHeight, containerId } = data;
+      const { text, fontSize, wrapWidth, minHeight, containerId, font, textAlign } = data;
       if (
         typeof text !== "string" ||
         !isNumber(fontSize, 0.01, MAX_SIZE) ||
         !(wrapWidth === undefined || isNumber(wrapWidth, 0.01, MAX_SIZE)) ||
         !(minHeight === undefined || isNumber(minHeight, 0, MAX_SIZE)) ||
-        !(containerId === undefined || isId(containerId))
+        !(containerId === undefined || isId(containerId)) ||
+        !isOneOf(font, [undefined, "hand", "plain"]) ||
+        !isOneOf(textAlign, [undefined, "left", "center", "right"])
       ) {
         return null;
       }
@@ -184,6 +207,8 @@ function parseElement(data: unknown): DoodleElement | null {
         ...(wrapWidth !== undefined && { wrapWidth }),
         ...(minHeight !== undefined && { minHeight }),
         ...(containerId !== undefined && { containerId }),
+        ...(font !== undefined && { font }),
+        ...(textAlign !== undefined && { textAlign }),
       };
     }
     case "image":
@@ -196,7 +221,7 @@ function parseElement(data: unknown): DoodleElement | null {
 function parseBase(data: Record<string, unknown>): BaseElement | null {
   const { id, x, y, width, height, strokeColor, fillColor, strokeWidth, opacity, seed } = data;
   // Boards from before these existed don't say.
-  const { fillStyle = "sketchy", strokeStyle = "solid", groupId } = data;
+  const { fillStyle = "sketchy", strokeStyle = "solid", groupId, angle, locked } = data;
   if (
     !isId(id) ||
     !isNumber(x, -MAX_POSITION, MAX_POSITION) ||
@@ -209,6 +234,8 @@ function parseBase(data: Record<string, unknown>): BaseElement | null {
     !isNumber(strokeWidth, 0.01, MAX_STROKE_WIDTH) ||
     !(strokeStyle === "solid" || strokeStyle === "dashed" || strokeStyle === "dotted") ||
     !(groupId === undefined || isId(groupId)) ||
+    !(angle === undefined || isNumber(angle, -Math.PI, Math.PI)) ||
+    !(locked === undefined || locked === true) ||
     !isNumber(opacity, 0, 1) ||
     !isNumber(seed, 1, 2 ** 31) ||
     !Number.isInteger(seed)
@@ -229,6 +256,8 @@ function parseBase(data: Record<string, unknown>): BaseElement | null {
     opacity,
     seed,
     ...(groupId !== undefined && { groupId }),
+    ...(angle !== undefined && { angle }),
+    ...(locked !== undefined && { locked }),
   };
 }
 
@@ -256,6 +285,10 @@ function parsePoints(data: unknown): Point[] | null {
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && value !== "" && value.length <= MAX_ID_LENGTH;
+}
+
+function isOneOf<const T>(value: unknown, options: readonly T[]): value is T {
+  return (options as readonly unknown[]).includes(value);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

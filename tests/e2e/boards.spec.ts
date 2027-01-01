@@ -23,6 +23,10 @@ const small: DoodleElement = {
 
 const menu = async (page: Page, item: string) => {
   await page.getByRole("button", { name: "Board menu" }).click();
+  const section = page.getByRole("button", { name: "Save a picture" });
+  if (/^Save/.test(item) && (await section.getAttribute("aria-expanded")) === "false") {
+    await section.click();
+  }
   await page.getByRole("button", { name: item }).click();
 };
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Your boards" });
@@ -302,6 +306,10 @@ test.describe("exporting", () => {
     createLine("arrow", identity, { x: 400, y: 450 }, { x: 600, y: 520 }),
     createPen(identity, [{ x: 800, y: 200 }, { x: 850, y: 260 }, { x: 900, y: 210 }]),
     { ...createText(identity, { x: 420, y: 260 }), text: "Ag & <b>\nnoodles", width: 120, height: 78.4 },
+    { ...createBox("note", identity, { x: 950, y: 150 }, { x: 1100, y: 300 }), fillColor: "#8fd694", angle: 0.3 },
+    { ...createLine("arrow", identity, { x: 650, y: 150 }, { x: 780, y: 320 }), route: "curved", bend: 0.5 },
+    { ...createLine("arrow", identity, { x: 850, y: 350 }, { x: 1000, y: 500 }), route: "elbow" },
+    { ...createText(identity, { x: 950, y: 400 }), text: "right\nto the side", width: 130, height: 78.4, textAlign: "right", angle: -0.4 },
   ];
   /** The colors of a picture drawn at 2x, and its size. */
   const rasterize = (page: Page, file: Buffer, type: string) =>
@@ -348,6 +356,7 @@ test.describe("exporting", () => {
   test("only what's selected can be exported", async ({ page }) => {
     await setElements(page, board);
     await page.getByRole("button", { name: "Board menu" }).click();
+    await page.getByRole("button", { name: "Save a picture" }).click();
     await expect(page.getByLabel("Only what’s selected")).toBeDisabled();
     await page.keyboard.press("Escape");
     await page.keyboard.press("v");

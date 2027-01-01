@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { withLabels } from "../core/attachments";
-import { appliesTo, type StyleChoices } from "../core/elements";
+import { appliesTo, NOTE_COLOR, styleOf, type StyleChoices } from "../core/elements";
 import {
   FILL_COLORS,
   FONT_SIZES,
@@ -8,12 +8,18 @@ import {
   STROKE_COLORS,
   STROKE_STYLES,
   STROKE_WIDTHS,
+  LINE_ROUTES,
+  TEXT_ALIGNS,
+  TEXT_FONTS,
 } from "../core/palette";
 import { themeColor } from "../core/theme";
 import type { DoodleElement } from "../core/types";
 import { finishTyping } from "../store/finishTyping";
 import { useBoardStore } from "../store/store";
 import { IconButton } from "./IconButton";
+
+/** Choices that also reach the text inside selected shapes. */
+const LABEL_KEYS = new Set<keyof StyleChoices>(["fontSize", "font", "textAlign", "opacity"]);
 
 /** Styles the selection or the text being typed, and sets the default for new elements. */
 export function StylePanel() {
@@ -24,32 +30,40 @@ export function StylePanel() {
   const defaults = useBoardStore((state) => state.style);
   const theme = useBoardStore((state) => state.theme);
   const applyStyle = useBoardStore((state) => state.applyStyle);
+  const isFolded = useBoardStore((state) => state.isStyleFolded);
+  const setFolded = useBoardStore((state) => state.setStyleFolded);
   // Only matters on small screens, where the panel would cover the board.
   const [isOpen, setIsOpen] = useState(false);
 
-  const targets = editingText ? [editingText] : elements.filter(({ id }) => selectedIds.has(id));
+  const targets = editingText
+    ? [editingText]
+    : elements.filter(({ id, locked }) => selectedIds.has(id) && !locked);
   // Changes to these also reach the text inside selected shapes.
   const labelIds = editingText ? new Set() : withLabels(elements, selectedIds);
   const labels = elements.filter(({ id }) => labelIds.has(id) && !selectedIds.has(id));
   /** Each picking session of a custom color is undone as one change. */
   const pickCount = useRef(0);
-  const isDrawing = toolId !== "select" && toolId !== "eraser";
+  const isDrawing = toolId !== "select" && toolId !== "eraser" && toolId !== "laser";
   if (!isDrawing && targets.length === 0) return null;
 
   const defaultType = isDrawing && targets.length === 0 ? toolId : null;
   const targetsFor = (key: keyof StyleChoices): DoodleElement[] =>
-    [...targets, ...(key === "fontSize" || key === "opacity" ? labels : [])].filter(({ type }) =>
+    [...targets, ...(LABEL_KEYS.has(key) ? labels : [])].filter(({ type }) =>
       appliesTo(key, type),
     );
   const isOffered = (key: keyof StyleChoices) =>
     defaultType ? appliesTo(key, defaultType) : targetsFor(key).length > 0;
   /** What the targets that have this kind of style use now. */
   const valuesOf = <K extends keyof StyleChoices>(key: K): StyleChoices[K][] =>
-    defaultType
-      ? [defaults[key]]
-      : targetsFor(key).map((target) => (target as unknown as StyleChoices)[key]);
-  const isFilled = valuesOf("fillColor").some((color) => color !== null);
+    defaultType ? [defaults[key]] : targetsFor(key).map((target) => styleOf(target, key));
+  const isOnlyNotes =
+    defaultType === "note" || targetsFor("fillColor").every(({ type }) => type === "note");
+  const isFilled = isOffered("fillStyle") && valuesOf("fillColor").some((color) => color !== null);
   const [firstColor] = valuesOf("strokeColor");
+
+  /** A note always has a color, even if new shapes are left empty. */
+  const emptyValue = (key: keyof StyleChoices) =>
+    key === "fillColor" && defaultType === "note" ? NOTE_COLOR : null;
 
   const option = <K extends keyof StyleChoices>(
     key: K,
@@ -64,7 +78,7 @@ export function StylePanel() {
       aria-label={label}
       title={label}
       // With a mixed selection, no option is marked.
-      aria-pressed={valuesOf(key).every((current) => current === value)}
+      aria-pressed={valuesOf(key).every((current) => (current ?? emptyValue(key)) === value)}
       onClick={() => applyStyle({ [key]: value })}
     >
       {children}
@@ -110,12 +124,39 @@ export function StylePanel() {
   return (
     // Keeps focus where it is, so choosing a color doesn't end a text edit.
     <div className="style-controls" onMouseDown={(event) => event.preventDefault()}>
-      <div className="style-toggle">
-        <IconButton label="Style" pressed={isOpen} onClick={() => setIsOpen(!isOpen)}>
+      <div className="style-toggle" data-folded={isFolded}>
+        <IconButton
+          label="Style"
+          pressed={isOpen}
+          onClick={() => {
+            setIsOpen(!isOpen);
+            setFolded(false);
+          }}
+        >
           <circle cx="12" cy="12" r="7" fill={firstColor && themeColor(firstColor, theme)} />
         </IconButton>
       </div>
-      <div className="style-panel" data-open={isOpen} role="group" aria-label="Style options">
+      <div
+        className="style-panel"
+        data-open={isOpen}
+        data-folded={isFolded}
+        role="group"
+        aria-label="Style options"
+      >
+        <button
+          type="button"
+          className="style-fold"
+          aria-label="Fold the style panel"
+          onClick={() => {
+            setIsOpen(false);
+            setFolded(true);
+          }}
+        >
+          Style
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m14.6 6.3-5.8 5.8 6 5.7" />
+          </svg>
+        </button>
         {isOffered("strokeColor") && (
           <Section title="Stroke">
             {STROKE_COLORS.map(({ name, value }) =>
@@ -126,7 +167,8 @@ export function StylePanel() {
         )}
         {isOffered("fillColor") && (
           <Section title="Fill">
-            {option("fillColor", null, "No fill", <span className="swatch swatch-none" />)}
+            {!isOnlyNotes &&
+              option("fillColor", null, "No fill", <span className="swatch swatch-none" />)}
             {FILL_COLORS.map(({ name, value }) =>
               option("fillColor", value, `${name} fill`, swatch(value)),
             )}
@@ -142,6 +184,25 @@ export function StylePanel() {
         {isOffered("fontSize") && (
           <Section title="Font size">
             {FONT_SIZES.map((size) => option("fontSize", size, `Font size ${size}`, size))}
+          </Section>
+        )}
+        {isOffered("font") && (
+          <Section title="Font">
+            {TEXT_FONTS.map(({ name, value }) => option("font", value, `${name} font`, name))}
+          </Section>
+        )}
+        {isOffered("textAlign") && (
+          <Section title="Text alignment">
+            {TEXT_ALIGNS.map(({ name, value, icon }) =>
+              option("textAlign", value, `${name} text`, <Icon path={icon} />),
+            )}
+          </Section>
+        )}
+        {isOffered("route") && (
+          <Section title="Line shape">
+            {LINE_ROUTES.map(({ name, value, icon }) =>
+              option("route", value, `${name} line shape`, <Icon path={icon} />),
+            )}
           </Section>
         )}
         {isOffered("strokeWidth") && (
@@ -176,6 +237,14 @@ export function StylePanel() {
         </Section>
       </div>
     </div>
+  );
+}
+
+function Icon({ path }: { path: string }) {
+  return (
+    <svg className="style-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={path} />
+    </svg>
   );
 }
 

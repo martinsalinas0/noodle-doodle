@@ -1,5 +1,7 @@
 import { PEN_WIDTH_SCALE } from "./elements";
-import { arrowHead, boundsOf, expandRect, type Rect } from "./geometry";
+import { boundsOf, expandRect, type Rect } from "./geometry";
+import { angleOf, headOf, isLine, rotatedBounds } from "./rotation";
+import { routePath } from "./route";
 import type { DoodleElement, Size } from "./types";
 
 const EXPORT_SCALE = 2;
@@ -9,17 +11,22 @@ const MAX_SIDE = 16384;
 
 /** Everything an element's strokes may touch, which is a little more than its own bounds. */
 export function visualBounds(element: DoodleElement): Rect {
-  const { type, x, y, width, height, strokeWidth } = element;
-  if (type === "pen") return expandRect(element, (strokeWidth * PEN_WIDTH_SCALE) / 2);
-  if (type === "image") return expandRect(element, 1);
-  if (type === "text") return expandRect(element, element.fontSize / 4);
+  const { x, y, width, height, strokeWidth } = element;
 
   // Sketchy lines wander off course, and long ones also bend.
   const wobble = 4 + Math.max(width, height) / 100;
   const margin = strokeWidth / 2 + wobble;
-  if (type !== "arrow") return expandRect(element, margin);
-  const head = arrowHead(...element.points).map((point) => ({ x: x + point.x, y: y + point.y }));
-  return expandRect(boundsOf([{ x, y }, { x: x + width, y: y + height }, ...head]), margin);
+  if (isLine(element)) {
+    const head = element.type === "arrow" ? headOf(element) : [];
+    const bounds = boundsOf([...routePath(element), ...head]);
+    return expandRect({ ...bounds, x: x + bounds.x, y: y + bounds.y }, margin);
+  }
+  const level = { x, y, width, height };
+  const around = (space: number) => rotatedBounds(expandRect(level, space), angleOf(element));
+  if (element.type === "pen") return around((strokeWidth * PEN_WIDTH_SCALE) / 2);
+  if (element.type === "image") return around(1);
+  if (element.type === "text") return around(element.fontSize / 4);
+  return around(margin);
 }
 
 /** The area a picture of the board should cover, in world coordinates. */

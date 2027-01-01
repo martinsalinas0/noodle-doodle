@@ -1,4 +1,4 @@
-import { createIdentity, createText } from "../core/elements";
+import { createIdentity, createText, restyleElement } from "../core/elements";
 import { findElementAt } from "../core/hitTest";
 import type { ToolEvent, Tool, ToolContext } from "./types";
 
@@ -6,7 +6,7 @@ let pressed: ToolEvent | null = null;
 
 function findText({ world }: ToolEvent, { elements }: ToolContext) {
   const element = findElementAt(
-    elements.filter(({ type }) => type === "text"),
+    elements.filter(({ type, locked }) => type === "text" && !locked),
     world,
     0,
   );
@@ -27,10 +27,14 @@ export const textTool: Tool = {
     if (!pressed) return;
     const start = pressed;
     pressed = null;
-    const { style } = context;
     const existing = findText(start, context);
     if (existing) context.editText(existing);
-    else context.editText(createText(createIdentity(style), start.world, style.fontSize));
+    else {
+      const { style } = context;
+      const text = createText(createIdentity(style), start.world, style.fontSize);
+      const { font, textAlign } = style;
+      context.editText(restyleElement(text, { font, textAlign }));
+    }
   },
   onCancel() {
     pressed = null;

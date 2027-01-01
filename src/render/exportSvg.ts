@@ -1,9 +1,10 @@
 import { exportBounds } from "../core/export";
+import { angleOf } from "../core/rotation";
 import { BOARD_COLORS } from "../core/theme";
 import type { DoodleElement } from "../core/types";
 import { getPictureData } from "./pictures";
 import { sketch } from "./shapes";
-import { layoutLines, loadFontFor, TEXT_FONT_FAMILY } from "./textLayout";
+import { fontFamily, layoutLines, loadFontFor } from "./textLayout";
 
 /** The same picture as the PNG, but sharp at any size. The font and pictures are included. */
 export async function exportSvg(
@@ -38,13 +39,16 @@ function drawing(element: DoodleElement, images: ReadonlyMap<string, string>): s
       const lines = layoutLines(element)
         .filter(({ text }) => text !== "")
         .map((line) => `<tspan x="${round(line.x)}" y="${round(line.y)}">${escapeXml(line.text)}</tspan>`);
-      const font = `font-family="${escapeXml(TEXT_FONT_FAMILY)}" font-size="${round(element.fontSize)}"`;
+      const font = `font-family="${escapeXml(fontFamily(element))}" font-size="${round(element.fontSize)}"`;
       const color = escapeXml(element.strokeColor);
       return `<text ${font} fill="${color}" xml:space="preserve" style="white-space:pre">${lines.join("")}</text>`;
     }
     return sketch(element, "light")
       .map((path) => {
-        if (path.kind === "fill") return `<path d="${shorten(path.d)}" fill="${path.color}"/>`;
+        if (path.kind === "fill") {
+          const shade = path.opacity === undefined ? "" : ` fill-opacity="${path.opacity}"`;
+          return `<path d="${shorten(path.d)}" fill="${path.color}"${shade}/>`;
+        }
         const dash =
           path.dash.length > 0
             ? ` stroke-dasharray="${path.dash.map(round).join(" ")}" stroke-linecap="round"`
@@ -55,7 +59,9 @@ function drawing(element: DoodleElement, images: ReadonlyMap<string, string>): s
       .join("");
   };
   const fade = opacity === 1 ? "" : ` opacity="${opacity}"`;
-  return `<g transform="translate(${round(x)} ${round(y)})"${fade}>${content()}</g>`;
+  const degrees = (angleOf(element) * 180) / Math.PI;
+  const turn = degrees === 0 ? "" : ` rotate(${round(degrees)} ${round(width / 2)} ${round(height / 2)})`;
+  return `<g transform="translate(${round(x)} ${round(y)})${turn}"${fade}>${content()}</g>`;
 }
 
 const round = (value: number) => String(Math.round(value * 100) / 100);

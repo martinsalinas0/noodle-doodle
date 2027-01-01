@@ -13,7 +13,9 @@ export type ToolId =
   | "arrow"
   | "pen"
   | "text"
-  | "eraser";
+  | "note"
+  | "eraser"
+  | "laser";
 
 /** What the canvas points out while something is being dragged. */
 export type Hints = {
@@ -49,13 +51,15 @@ export type ToolContext = {
   /** Shows an edited version of the whole board without saving it. */
   setPreview: (elements: readonly DoodleElement[] | null) => void;
   /** Saves an edited version of the whole board and clears the preview. */
-  commitElements: (elements: readonly DoodleElement[]) => void;
+  commitElements: (elements: readonly DoodleElement[], mergeKey?: string) => void;
   select: (ids: Iterable<string>) => void;
   setMarquee: (marquee: Rect | null) => void;
   /** Stays until it is replaced, or the gesture is saved or canceled. */
   setHints: (hints: Hints) => void;
   /** The part of the board that is on screen. */
   getView: () => Rect;
+  /** Adds to the line of the laser pointer, or starts a new one. */
+  addLaser: (points: readonly Vec[], isStart: boolean) => void;
   /** Opens the text editor on new or existing text. */
   editText: (element: TextElement) => void;
   /** Measures text, which needs a browser, so tools can't do it themselves. */

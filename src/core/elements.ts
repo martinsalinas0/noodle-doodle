@@ -1,13 +1,28 @@
 import { boundsOf, type Rect } from "./geometry";
-import type { BaseElement, DoodleElement, Point, TextElement, Vec } from "./types";
+import type {
+  BaseElement,
+  DoodleElement,
+  LineElement,
+  LineRoute,
+  Point,
+  TextAlign,
+  TextElement,
+  TextFont,
+  Vec,
+} from "./types";
 
 export type ElementStyle = Pick<
   BaseElement,
   "strokeColor" | "fillColor" | "fillStyle" | "strokeWidth" | "strokeStyle" | "opacity"
 >;
 
-/** Every choice in the style panel. Only text elements have a font size. */
-export type StyleChoices = ElementStyle & { fontSize: number };
+/** Every choice in the style panel. Some only exist on text or lines. */
+export type StyleChoices = ElementStyle & {
+  fontSize: number;
+  font: TextFont;
+  textAlign: TextAlign;
+  route: LineRoute;
+};
 
 /** Everything about an element that stays the same while it is being dragged out. */
 export type ElementIdentity = ElementStyle & Pick<BaseElement, "id" | "seed">;
@@ -20,7 +35,13 @@ export const DEFAULT_STYLE: StyleChoices = {
   strokeStyle: "solid",
   opacity: 1,
   fontSize: 28,
+  font: "hand",
+  textAlign: "left",
+  route: "straight",
 };
+
+const NOTE_SIZE = 180;
+export const NOTE_COLOR = "#ffd24a";
 
 /** A pen stroke is drawn this much thicker than its strokeWidth, which it then varies. */
 export const PEN_WIDTH_SCALE = 2.5;
@@ -65,7 +86,7 @@ export function createId(): string {
 }
 
 export function createBox(
-  type: "rectangle" | "ellipse" | "diamond",
+  type: "rectangle" | "ellipse" | "diamond" | "note",
   identity: ElementIdentity,
   start: Vec,
   end: Vec,
@@ -78,13 +99,27 @@ export function createLine(
   identity: ElementIdentity,
   start: Vec,
   end: Vec,
-): DoodleElement {
+): LineElement {
   const bounds = boundsOf([start, end]);
   return {
     ...identity,
     type,
     ...bounds,
     points: [relativeTo(bounds, start), relativeTo(bounds, end)],
+  };
+}
+
+/** A sticky note with its middle at `center`. */
+export function createNote(identity: ElementIdentity, center: Vec): DoodleElement {
+  const half = NOTE_SIZE / 2;
+  return {
+    ...createBox(
+      "note",
+      identity,
+      { x: center.x - half, y: center.y - half },
+      { x: center.x + half, y: center.y + half },
+    ),
+    fillColor: identity.fillColor ?? NOTE_COLOR,
   };
 }
 
@@ -123,17 +158,47 @@ export function createText(
 
 /** Whether the fill color makes any difference to this type of element. */
 export function hasFill(type: DoodleElement["type"]): boolean {
-  return type === "rectangle" || type === "ellipse" || type === "diamond";
+  return type === "rectangle" || type === "ellipse" || type === "diamond" || type === "note";
 }
 
 /** Whether a style choice makes any difference to this type of element. */
 export function appliesTo(key: keyof StyleChoices, type: DoodleElement["type"]): boolean {
-  if (key === "fillColor" || key === "fillStyle") return hasFill(type);
-  if (key === "strokeColor") return type !== "image";
-  if (key === "strokeWidth") return type !== "text" && type !== "image";
-  if (key === "strokeStyle") return hasFill(type) || type === "line" || type === "arrow";
-  if (key === "fontSize") return type === "text";
-  return true;
+  const isLine = type === "line" || type === "arrow";
+  switch (key) {
+    case "fillColor":
+      return hasFill(type);
+    case "opacity":
+      return true;
+    case "strokeColor":
+      return type !== "image" && type !== "note";
+    case "strokeWidth":
+      return type !== "text" && type !== "image" && type !== "note";
+    case "fillStyle":
+      return hasFill(type) && type !== "note";
+    case "strokeStyle":
+      return isLine || (hasFill(type) && type !== "note");
+    case "route":
+      return isLine;
+    default:
+      return type === "text";
+  }
+}
+
+/** Choices that elements leave out while they have the usual value. */
+function usualChoice(key: string, element: DoodleElement): unknown {
+  if (key === "font") return DEFAULT_STYLE.font;
+  if (key === "route") return DEFAULT_STYLE.route;
+  const isLabel = element.type === "text" && element.containerId !== undefined;
+  return key === "textAlign" ? (isLabel ? "center" : DEFAULT_STYLE.textAlign) : undefined;
+}
+
+/** What an element uses for a style choice, whether or not it says so. */
+export function styleOf<K extends keyof StyleChoices>(
+  element: DoodleElement,
+  key: K,
+): StyleChoices[K] {
+  const chosen = (element as Partial<StyleChoices>)[key];
+  return (chosen ?? usualChoice(key, element)) as StyleChoices[K];
 }
 
 /** Returns the same element if the change makes no difference to it. */
@@ -141,15 +206,22 @@ export function restyleElement<T extends DoodleElement>(
   element: T,
   change: Partial<StyleChoices>,
 ): T {
-  const current = element as Partial<StyleChoices>;
-  const relevant = Object.fromEntries(
-    Object.entries(change).filter(
-      ([key, value]) =>
-        appliesTo(key as keyof StyleChoices, element.type) &&
-        current[key as keyof StyleChoices] !== value,
-    ),
+  const relevant = Object.entries(change).filter(
+    ([key, value]) =>
+      appliesTo(key as keyof StyleChoices, element.type) &&
+      styleOf(element, key as keyof StyleChoices) !== value &&
+      // There is no such thing as a see-through note.
+      !(element.type === "note" && value === null),
   );
-  return Object.keys(relevant).length > 0 ? { ...element, ...relevant } : element;
+  if (relevant.length === 0) return element;
+  const next: Record<string, unknown> = { ...element };
+  for (const [key, value] of relevant) {
+    if (value === usualChoice(key, element)) delete next[key];
+    else next[key] = value;
+    // The same bend would mean something else on another kind of line.
+    if (key === "route") delete next.bend;
+  }
+  return next as T;
 }
 
 function relativeTo(origin: Vec, point: Point): Point {

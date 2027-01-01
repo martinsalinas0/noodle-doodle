@@ -14,16 +14,18 @@ import {
   rectsOverlap,
   type Rect,
 } from "../core/geometry";
+import { angleOf, centerOf, isLine, outerBounds, toLocal } from "../core/rotation";
+import { bendTo, endsOf } from "../core/route";
 import { findElementAt } from "../core/hitTest";
 import { canAlign, snapMove, snapResize } from "../core/snap";
 import {
   boundsOfElements,
-  getHandles,
-  getResizeHandles,
+  getSelectionHandles,
   moveEndpoint,
   replaceElement,
   resizeElement,
   resizeElements,
+  rotateElements,
   translateElements,
   withBindings,
   type Handle,
@@ -36,18 +38,24 @@ import type { Tool, ToolContext, ToolEvent } from "./types";
 const DRAG_THRESHOLD = 3;
 const HANDLE_REACH = { fine: 8, coarse: 14 };
 
-const CURSORS: Record<Handle["id"], string> = {
-  nw: "nwse-resize",
-  se: "nwse-resize",
-  ne: "nesw-resize",
-  sw: "nesw-resize",
-  n: "ns-resize",
-  s: "ns-resize",
-  e: "ew-resize",
-  w: "ew-resize",
-  start: "pointer",
-  end: "pointer",
+/** With Shift, turning stops at every multiple of this. */
+const TURN_STEP = Math.PI / 12;
+/** Without it, things still settle when they are nearly level. */
+const LEVEL_REACH = Math.PI / 60;
+
+/** In the order that an edge needs them as it turns clockwise, an eighth of a turn apart. */
+const RESIZE_CURSORS = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"] as const;
+const EIGHTHS: Partial<Record<Handle["id"], number>> = {
+  e: 0, w: 0, se: 1, nw: 1, s: 2, n: 2, sw: 3, ne: 3,
 };
+
+function handleCursor(handle: Handle, [only, ...others]: Elements): string {
+  const eighths = EIGHTHS[handle.id];
+  if (eighths === undefined) return handle.id === "rotate" ? "grab" : "pointer";
+  const angle = only && others.length === 0 ? angleOf(only) : 0;
+  const turned = eighths + Math.round(angle / (Math.PI / 4));
+  return RESIZE_CURSORS[((turned % 4) + 4) % 4] as string;
+}
 
 type Elements = readonly DoodleElement[];
 type Action = {
@@ -61,7 +69,8 @@ type Target =
   | { kind: "handle"; selected: Elements; handle: Handle }
   | { kind: "element"; element: DoodleElement }
   | { kind: "insideSelection" }
-  | { kind: "nothing" };
+  /** Perhaps on something locked, which a click selects so that it can be unlocked. */
+  | { kind: "nothing"; locked: DoodleElement | undefined };
 
 let gesture: Gesture | null = null;
 
@@ -70,24 +79,28 @@ function findTarget(event: ToolEvent, { elements, selectedIds }: ToolContext): T
   const precision = event.coarse ? "coarse" : "fine";
   const selected = elements.filter(({ id }) => selectedIds.has(id));
 
-  const [only] = selected;
-  if (only) {
-    const handles =
-      selected.length === 1
-        ? getHandles(only, zoom)
-        : getResizeHandles(boundsOfElements(selected), zoom);
-    const handle = findHandleAt(handles, world, HANDLE_REACH[precision] / zoom);
-    if (handle) return { kind: "handle", selected, handle };
-  }
-  const element = findElementAt(elements, world, HIT_TOLERANCE[precision] / zoom);
+  const handles = getSelectionHandles(selected, zoom);
+  const handle = findHandleAt(handles, world, HANDLE_REACH[precision] / zoom);
+  if (handle) return { kind: "handle", selected, handle };
+
+  const tolerance = HIT_TOLERANCE[precision] / zoom;
+  const element = findElementAt(elements.filter(isUnlocked), world, tolerance);
   if (element) return { kind: "element", element };
 
   // Lets you grab a hollow shape by its middle once it is selected.
   const isInside = selected.some(
     (candidate) =>
-      candidate.type !== "line" && candidate.type !== "arrow" && rectHasPoint(candidate, world),
+      !isLine(candidate) &&
+      isUnlocked(candidate) &&
+      rectHasPoint({ ...candidate, x: 0, y: 0 }, toLocal(candidate, world)),
   );
-  return { kind: isInside ? "insideSelection" : "nothing" };
+  if (isInside) return { kind: "insideSelection" };
+  return { kind: "nothing", locked: findElementAt(elements, world, tolerance) };
+}
+
+/** Locked things can be drawn and selected over as if they were part of the paper. */
+function isUnlocked({ locked }: DoodleElement): boolean {
+  return !locked;
 }
 
 function findHandleAt(handles: Handle[], { x, y }: Vec, reach: number): Handle | undefined {
@@ -163,12 +176,16 @@ function startAction(event: ToolEvent, context: ToolContext): Action {
 
     case "nothing": {
       const kept = event.shift ? [...selectedIds] : [];
+      const { locked } = target;
       return {
-        click: clearSelection,
+        click: locked && !event.shift ? () => select([locked.id]) : clearSelection,
         drag(next, { elements, setMarquee }) {
           const marquee: Rect = boundsOf([start, next.world]);
           const enclosed = elements.filter(
-            (element) => !isLabel(element) && rectContains(marquee, element),
+            (element) =>
+              !isLabel(element) &&
+              isUnlocked(element) &&
+              rectContains(marquee, outerBounds(element)),
           );
           setMarquee(marquee);
           select([...kept, ...enclosed.map(({ id }) => id)]);
@@ -180,16 +197,18 @@ function startAction(event: ToolEvent, context: ToolContext): Action {
 }
 
 /** What can be lined up with: everything in view that isn't moving too. */
-function getAlignable({ elements, selectedIds, getView }: ToolContext): DoodleElement[] {
+function getAlignable({ elements, selectedIds, getView }: ToolContext): Rect[] {
   const view = getView();
-  return elements.filter(
-    (element) => canAlign(element) && !selectedIds.has(element.id) && rectsOverlap(view, element),
-  );
+  return elements
+    .filter((element) => canAlign(element) && !selectedIds.has(element.id))
+    .map(outerBounds)
+    .filter((bounds) => rectsOverlap(view, bounds));
 }
 
 /** The text to edit after a double-click, which may be new text for the shape that was hit. */
 function findEditableText(event: ToolEvent, context: ToolContext): TextElement | undefined {
-  const { elements, style } = context;
+  const { style } = context;
+  const elements = context.elements.filter(isUnlocked);
   const tolerance = HIT_TOLERANCE[event.coarse ? "coarse" : "fine"] / event.zoom;
   const hit = findElementAt(elements, event.world, tolerance);
   if (hit?.type === "text") return hit;
@@ -198,7 +217,7 @@ function findEditableText(event: ToolEvent, context: ToolContext): TextElement |
   if (!container) return undefined;
   return (
     findLabel(elements, container.id) ??
-    createLabel(createIdentity(style), container, style.fontSize)
+    createLabel(createIdentity(style), container, style)
   );
 }
 
@@ -208,13 +227,24 @@ function dragHandle(selected: Elements, handle: Handle, start: Vec): Action["dra
     const offset = offsetFrom(start, event);
     const [element] = selected;
     if (!element) return elements;
+    const isSingle = selected.length === 1;
+    if (handle.id === "rotate") {
+      const center = centerOf(isSingle ? element : boundsOfElements(selected));
+      const angle = turnBetween(center, start, event, isSingle ? angleOf(element) : 0);
+      return rotateElements(elements, selectedIds, center, angle);
+    }
+    if (handle.id === "bend") {
+      if (!isLine(element)) return elements;
+      const spot = { x: handle.x + offset.x, y: handle.y + offset.y };
+      return replaceElement(elements, bendTo(element, spot));
+    }
     if (handle.id !== "start" && handle.id !== "end") {
-      const isSingle = selected.length === 1;
       // Pictures look wrong when stretched, so there Shift does the opposite.
       const keepRatio = event.shift !== (isSingle && element.type === "image");
       const isFree = event.free || (keepRatio && handle.id.length === 2);
       const { delta, guides } =
-        isFree || !selected.some(canAlign)
+        // Turned sides have nothing level to line up with.
+        isFree || !selected.some(canAlign) || (isSingle && angleOf(element) !== 0)
           ? { delta: offset, guides: [] }
           : snapResize(
               boundsOfElements(selected),
@@ -238,6 +268,16 @@ function dragHandle(selected: Elements, handle: Handle, start: Vec): Action["dra
   };
 }
 
+/** How much to turn by when the handle is dragged from `start`, given the angle before. */
+function turnBetween(center: Vec, start: Vec, event: ToolEvent, before: number): number {
+  const direction = ({ x, y }: Vec) => Math.atan2(y - center.y, x - center.x);
+  const turned = before + direction(event.world) - direction(start);
+  const step = event.shift ? TURN_STEP : Math.PI / 2;
+  const settled = Math.round(turned / step) * step;
+  const settles = event.shift || (!event.free && Math.abs(turned - settled) < LEVEL_REACH);
+  return (settles ? settled : turned) - before;
+}
+
 /** Attaches the dragged end of an arrow to what it touches, and points that out. */
 function attachEndpoint(
   arrow: DoodleElement,
@@ -246,10 +286,7 @@ function attachEndpoint(
   { elements, setHints }: ToolContext,
 ): DoodleElement {
   if (arrow.type !== "arrow") return arrow;
-  const [start, end] = arrow.points.map((point) => ({
-    x: arrow.x + point.x,
-    y: arrow.y + point.y,
-  })) as [Vec, Vec];
+  const [start, end] = endsOf(arrow);
   const [dragged, other] = handle === "start" ? [start, end] : [end, start];
   const otherBinding = handle === "start" ? arrow.endBinding : arrow.startBinding;
   const found = event.free
@@ -309,7 +346,7 @@ export const selectTool: Tool = {
   },
   getCursor(event, context) {
     const target = findTarget(event, context);
-    if (target.kind === "handle") return CURSORS[target.handle.id];
+    if (target.kind === "handle") return handleCursor(target.handle, target.selected);
     return target.kind === "nothing" ? "default" : "move";
   },
 };

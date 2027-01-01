@@ -120,6 +120,13 @@ test.describe("with a mouse", () => {
       ["Arrow", "ArrowA"],
       ["Pen", "PenP"],
       ["Text", "TextT"],
+      ["Diamond", "DiamondD"],
+      ["Sticky note", "Sticky noteN"],
+      ["Eraser", "EraserE"],
+      ["Laser pointer", "Laser pointerB"],
+      ["Add picture", "Add pictureI"],
+      ["Copy as picture", "Copy as picture"],
+      ["Lock", "LockK"],
       ["Undo", "UndoCtrl/Cmd+Z"],
       ["Redo", "RedoCtrl/Cmd+Shift+Z"],
       ["Duplicate", "DuplicateCtrl/Cmd+D"],
@@ -145,7 +152,7 @@ test("nothing overlaps or runs off screen on small phones", async ({ page }) => 
   await setElements(page, [{ ...box, x: 60 }]);
   await page.keyboard.press("v");
   await page.mouse.click(160, 202);
-  for (const width of [320, 360, 414, 559, 560, 699, 700, 740]) {
+  for (const width of [320, 360, 414, 559, 560, 699, 700, 740, 759, 760, 800, 899, 900, 1000, 1139, 1140]) {
     await page.setViewportSize({ width, height: 568 });
     const bars = page.locator(
       ".toolbar, .selection-actions, .history-controls, .style-toggle, .menu-toggle, .zoom-controls",

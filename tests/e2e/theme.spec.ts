@@ -24,6 +24,8 @@ async function readColors(page: Page) {
 
 async function choose(page: Page, theme: string) {
   await page.getByRole("button", { name: "Board menu" }).click();
+  const section = page.getByRole("button", { name: "Theme" });
+  if ((await section.getAttribute("aria-expanded")) === "false") await section.click();
   await page.getByRole("button", { name: theme, exact: true }).click();
   await page.keyboard.press("Escape");
 }
@@ -59,7 +61,7 @@ test("help lists the shortcuts, and zoom buttons work", async ({ page }) => {
   await page.getByRole("button", { name: "Board menu" }).click();
   await page.getByRole("button", { name: "Keyboard shortcuts" }).click();
   const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
-  await expect(help.getByRole("row")).toHaveCount(26);
+  await expect(help.getByRole("row")).toHaveCount(34);
   await page.keyboard.press("Escape");
   await expect(help).toBeHidden();
 

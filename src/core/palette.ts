@@ -36,6 +36,24 @@ export const STROKE_STYLES = [
   { name: "Dotted", value: "dotted" },
 ] as const;
 
+/** Icons are drawn on a 24 by 24 grid. */
+export const LINE_ROUTES = [
+  { name: "Straight", value: "straight", icon: "M4.5 18.8 19.5 5.2" },
+  { name: "Curved", value: "curved", icon: "M4.5 18.8C5 9.5 10.5 5 19.5 5.2" },
+  { name: "Elbow", value: "elbow", icon: "M4.5 18.6 12 18.5l.1-13 7.4-.1" },
+] as const;
+
+export const TEXT_FONTS = [
+  { name: "Handwritten", value: "hand" },
+  { name: "Plain", value: "plain" },
+] as const;
+
+export const TEXT_ALIGNS = [
+  { name: "Left", value: "left", icon: "M4.5 6.5h15M4.5 12h9M4.5 17.5h12" },
+  { name: "Centered", value: "center", icon: "M4.5 6.5h15M7.5 12h9M6 17.5h12" },
+  { name: "Right", value: "right", icon: "M4.5 6.5h15M10.5 12h9M7.5 17.5h12" },
+] as const;
+
 export const FONT_SIZES = [16, 20, 28, 40, 56, 80] as const;
 
 export const OPACITIES = [0.25, 0.5, 0.75, 1] as const;

@@ -32,6 +32,10 @@ const board: DoodleElement[] = [
 
 const menu = async (page: Page, item: string) => {
   await page.getByRole("button", { name: "Board menu" }).click();
+  const section = page.getByRole("button", { name: "Save a picture" });
+  if (/^Save/.test(item) && (await section.getAttribute("aria-expanded")) === "false") {
+    await section.click();
+  }
   await page.getByRole("button", { name: item }).click();
 };
 
@@ -236,7 +240,7 @@ test("the menu closes with Escape or a click elsewhere, and hides what can't be 
   const toggle = page.getByRole("button", { name: "Board menu" });
   const options = page.getByRole("group", { name: "Board menu options" });
   await toggle.click();
-  await expect(options.getByRole("button", { name: "Save picture" })).toBeDisabled();
+  await expect(options.getByRole("button", { name: "Export" })).toBeDisabled();
   await expect(options.getByRole("button", { name: "Import" })).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(options).toBeHidden();
@@ -244,4 +248,61 @@ test("the menu closes with Escape or a click elsewhere, and hides what can't be 
   await expect(options).toBeVisible();
   await page.mouse.click(500, 400);
   await expect(options).toBeHidden();
+});
+
+test("menu sections fold away and stay how they were left", async ({ page }) => {
+  await setElements(page, board);
+  const toggle = page.getByRole("button", { name: "Board menu" });
+  const options = page.getByRole("group", { name: "Board menu options" });
+  const section = options.getByRole("button", { name: "Save a picture" });
+  const png = options.getByRole("button", { name: "Save picture" });
+  await toggle.click();
+  const { width, height } = (await options.boundingBox())!;
+  await expect(png).toBeHidden();
+  await section.click();
+  await expect(png).toBeEnabled();
+  await expect(section).toHaveAttribute("aria-expanded", "true");
+  const unfolded = (await options.boundingBox())!;
+  expect(unfolded.width).toBe(width);
+  expect(unfolded.height).toBeGreaterThan(height);
+
+  await page.keyboard.press("Escape");
+  await expect(options).toBeHidden();
+  await toggle.click();
+  await expect(png).toBeVisible();
+  await section.press("Enter");
+  await expect(png).toBeHidden();
+});
+
+test("files and help have shortcuts, except while typing or in a dialog", async ({ page }) => {
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await page.keyboard.press("ControlOrMeta+s");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await page.keyboard.press("?");
+  await expect(help).toBeVisible();
+  await setElements(page, board);
+  await page.keyboard.press("ControlOrMeta+s");
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+
+  await page.keyboard.press("t");
+  await page.mouse.click(900, 200);
+  await page.keyboard.type("why?");
+  await expect(page.getByRole("textbox", { name: "Text" })).toHaveValue("why?");
+  await expect(help).toBeHidden();
+  await page.keyboard.press("Escape");
+  expect(downloads).toBe(0);
+
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.keyboard.press("ControlOrMeta+s"),
+  ]);
+  expect(file.suggestedFilename()).toBe("noodle-doodle.json");
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.keyboard.press("ControlOrMeta+o"),
+  ]);
+  await chooser.setFiles(await file.path());
+  await expect.poll(async () => (await getElements(page)).length).toBe(board.length + 1);
 });

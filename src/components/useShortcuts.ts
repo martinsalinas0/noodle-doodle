@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { finishTyping } from "../store/finishTyping";
 import { useBoardStore } from "../store/store";
 import { tools } from "../tools";
 import { ADD_IMAGE_SHORTCUT, chooseImage } from "./addImages";
@@ -10,6 +11,7 @@ const NUDGES = {
   ARROWDOWN: { x: 0, y: 1 },
 };
 const BIG_NUDGE = 10;
+export const LOCK_SHORTCUT = "K";
 
 /** True where letter keys should type instead of triggering shortcuts. */
 export function isTextField(target: EventTarget | null): boolean {
@@ -19,11 +21,34 @@ export function isTextField(target: EventTarget | null): boolean {
   );
 }
 
+/** True when a key press is already used, is being typed, or belongs to an open dialog. */
+export function isShortcutBlocked(event: KeyboardEvent): boolean {
+  return (
+    event.defaultPrevented ||
+    event.altKey ||
+    isTextField(event.target) ||
+    document.querySelector("dialog:modal") !== null
+  );
+}
+
 export function useShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || isTextField(event.target)) return;
-      if (document.querySelector("dialog:modal")) return;
+      const isFind =
+        event.key.toUpperCase() === "F" &&
+        (event.ctrlKey || event.metaKey) &&
+        !event.shiftKey &&
+        !event.altKey;
+      // Even while typing, since the browser's own search can't see the board.
+      if (isFind && !event.defaultPrevented && !document.querySelector("dialog:modal")) {
+        event.preventDefault();
+        finishTyping();
+        if (useBoardStore.getState().isFinding) {
+          document.querySelector<HTMLInputElement>(".find-bar input")?.select();
+        } else useBoardStore.getState().setFinding(true);
+        return;
+      }
+      if (isShortcutBlocked(event)) return;
       const board = useBoardStore.getState();
       const key = event.key.toUpperCase();
 
@@ -57,7 +82,8 @@ export function useShortcuts(): void {
         const { x, y } = NUDGES[key as keyof typeof NUDGES];
         const distance = event.shiftKey ? BIG_NUDGE : 1;
         board.nudgeSelected({ x: x * distance, y: y * distance });
-      } else if (key === ADD_IMAGE_SHORTCUT) chooseImage();
+      } else if (key === LOCK_SHORTCUT) board.toggleLock();
+      else if (key === ADD_IMAGE_SHORTCUT) chooseImage();
       else {
         const tool = tools.find(({ shortcut }) => shortcut === key);
         if (tool) board.setTool(tool.id);

@@ -1,3 +1,4 @@
+import { angleOf } from "../core/rotation";
 import { themeColor, type Theme } from "../core/theme";
 import type { DoodleElement } from "../core/types";
 import { getPicture } from "./pictures";
@@ -27,6 +28,13 @@ export function drawElement(
   }
   ctx.save();
   ctx.translate(element.x, element.y);
+  const angle = angleOf(element);
+  if (angle !== 0) {
+    const { width, height } = element;
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate(angle);
+    ctx.translate(-width / 2, -height / 2);
+  }
   ctx.globalAlpha = element.opacity;
   paint(ctx);
   ctx.restore();
@@ -36,7 +44,7 @@ function createPainter(element: DoodleElement, theme: Theme): Painter {
   if (element.type === "text") {
     return (ctx) => {
       ctx.fillStyle = themeColor(element.strokeColor, theme);
-      ctx.font = textFont(element.fontSize);
+      ctx.font = textFont(element);
       ctx.textBaseline = "alphabetic";
       for (const { text, x, y } of layoutLines(element)) ctx.fillText(text, x, y);
     };
@@ -56,7 +64,9 @@ function createPainter(element: DoodleElement, theme: Theme): Painter {
     for (const item of paths) {
       if (item.kind === "fill") {
         ctx.fillStyle = item.color;
+        ctx.globalAlpha = element.opacity * (item.opacity ?? 1);
         ctx.fill(item.path);
+        ctx.globalAlpha = element.opacity;
         continue;
       }
       ctx.strokeStyle = item.color;

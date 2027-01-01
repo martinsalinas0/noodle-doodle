@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from "react";
 import { withLabels } from "../core/attachments";
 import { screenToWorld } from "../core/camera";
-import { createIdentity, createText } from "../core/elements";
+import { createIdentity, createText, restyleElement } from "../core/elements";
 import { parseImportedBoard, serializeBoard } from "../core/serialize";
 import type { TextElement, Vec } from "../core/types";
 import { fitText } from "../render/textLayout";
@@ -118,7 +118,11 @@ export function useClipboard(canvasRef: RefObject<HTMLCanvasElement | null>): vo
 function createPastedText(pasted: string): TextElement {
   const { style } = useBoardStore.getState();
   const text = pasted.replace(/\r\n?/g, "\n").replaceAll("\t", "    ").replace(/\n+$/, "");
-  const element = { ...createText(createIdentity(style), { x: 0, y: 0 }, style.fontSize), text };
+  const { font, textAlign } = style;
+  const element = restyleElement(
+    { ...createText(createIdentity(style), { x: 0, y: 0 }, style.fontSize), text },
+    { font, textAlign },
+  );
   const fitted = fitText(element);
   return fitted.width > MAX_PASTED_WIDTH
     ? fitText({ ...element, wrapWidth: MAX_PASTED_WIDTH })

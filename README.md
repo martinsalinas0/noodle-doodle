@@ -11,16 +11,19 @@ and no server.
 
 ## Features
 
-- Rectangles, ellipses, diamonds, lines, arrows, freehand pen, text, and pictures
-- Arrows that stay attached to shapes, and text inside shapes (double-click one to type)
-- Select, move, resize, group, duplicate, reorder, erase, copy, and paste
+- Rectangles, ellipses, diamonds, lines, arrows, freehand pen, text, sticky notes, and pictures
+- Straight, curved, and elbow arrows that stay attached to shapes, and text inside shapes (double-click one to type)
+- Select, move, resize, rotate, lock, line up, group, duplicate, reorder, erase, copy, and paste
 - Guides that snap things into line
 - Text boxes that wrap to any width
-- Any color, sketchy or solid fills, solid, dashed, or dotted lines, font size, and opacity
+- Find text anywhere on the board
+- A laser pointer for presenting, and dots, a grid, lines, or plain paper behind it all
+- Any color, sketchy or solid fills, solid, dashed, or dotted lines, two fonts,
+  text alignment, and opacity
 - Pan and zoom with a mouse, trackpad, or touchscreen, or zoom to fit everything
 - Undo and redo
 - Several boards, saved automatically in your browser
-- PNG and SVG export of everything or just the selection, plus board files you can export and import
+- PNG and SVG export of everything or just the selection, or copy it as a picture, plus board files you can export and import
 - Light and dark themes
 
 Your boards are stored only in the browser you draw them in. Clearing your browser data deletes them,
@@ -33,7 +36,8 @@ so export a board file for anything you want to keep.
 | V | Select |
 | R / O / D | Rectangle / ellipse / diamond |
 | L / A | Line / arrow |
-| P / T / E | Pen / text / eraser |
+| P / T / N | Pen / text / sticky note |
+| E / B | Eraser / laser pointer |
 | I | Add picture |
 | Double-click a shape | Type inside it |
 | Space + drag | Pan |
@@ -43,6 +47,10 @@ so export a board file for anything you want to keep.
 | Ctrl/Cmd + D | Duplicate |
 | Ctrl/Cmd + C, X, V | Copy, cut, paste |
 | Ctrl/Cmd + A | Select all |
+| Ctrl/Cmd + O, S | Import, export board file |
+| Ctrl/Cmd + F | Find text |
+| K | Lock or unlock |
+| ? | Show all shortcuts |
 | Ctrl/Cmd + G | Group (with Shift: ungroup) |
 | Arrow keys | Nudge (with Shift: further) |
 | Delete / Backspace | Delete selection |

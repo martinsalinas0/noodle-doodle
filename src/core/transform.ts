@@ -1,6 +1,23 @@
-import { createId, createLine, createPen, restyleElement, type StyleChoices } from "./elements";
+import {
+  createId,
+  createLine,
+  createPen,
+  restyleElement,
+  styleOf,
+  type StyleChoices,
+} from "./elements";
 import { boundsOf, type Rect } from "./geometry";
-import type { Binding, DoodleElement, TextElement, Vec } from "./types";
+import {
+  angleOf,
+  centerOf,
+  isLine,
+  outerBounds,
+  reanchor,
+  rotatePoint,
+  withAngle,
+} from "./rotation";
+import { bendHandleOf, bendOf, endsOf } from "./route";
+import type { Binding, DoodleElement, LineElement, TextElement, Vec } from "./types";
 
 type Elements = readonly DoodleElement[];
 type Ids = ReadonlySet<string>;
@@ -10,10 +27,12 @@ export type EndpointHandleId = "start" | "end";
 /** Recalculates the size of a text box from its text, font size, and chosen dimensions. */
 export type FitText = (element: TextElement) => TextElement;
 
-export type Handle = Vec & { id: ResizeHandleId | EndpointHandleId };
+export type Handle = Vec & { id: ResizeHandleId | EndpointHandleId | "bend" | "rotate" };
 
 /** Gap between an element and its selection outline, in screen pixels. */
 export const SELECTION_PADDING = 8;
+/** Space between the selection outline and the handle that turns it, in screen pixels. */
+export const ROTATE_GAP = 22;
 /** Sides shorter than this many screen pixels have no room for a middle handle. */
 const MIN_SIDE_FOR_MIDDLE_HANDLE = 40;
 /** Less for text, where the side handles matter most and one line isn't very tall. */
@@ -74,6 +93,7 @@ export function copyElements(elements: Elements, ids: Ids, offset: Vec): DoodleE
       x: element.x + offset.x,
       y: element.y + offset.y,
     };
+    delete copy.locked;
     if (element.groupId !== undefined) {
       const groupId = newGroups.get(element.groupId) ?? createId();
       newGroups.set(element.groupId, groupId);
@@ -124,19 +144,46 @@ export function reorderElements(elements: Elements, ids: Ids, to: "front" | "bac
 
 /** The handles of a selected element, in world coordinates. */
 export function getHandles(element: DoodleElement, zoom: number): Handle[] {
-  const { type, x, y } = element;
-  if (type === "line" || type === "arrow") {
-    const [start, end] = element.points;
+  if (isLine(element)) {
+    const [start, end] = endsOf(element);
+    const bend = bendHandleOf(element);
     return [
-      { id: "start", x: x + start.x, y: y + start.y },
-      { id: "end", x: x + end.x, y: y + end.y },
+      { id: "start", ...start },
+      { id: "end", ...end },
+      ...(bend ? [{ id: "bend" as const, ...bend }] : []),
     ];
   }
-  return getResizeHandles(
+  return turnHandles(
+    getResizeHandles(
+      element,
+      zoom,
+      element.type === "text" ? MIN_SIDE_FOR_TEXT_HANDLE : MIN_SIDE_FOR_MIDDLE_HANDLE,
+    ),
     element,
-    zoom,
-    type === "text" ? MIN_SIDE_FOR_TEXT_HANDLE : MIN_SIDE_FOR_MIDDLE_HANDLE,
   );
+}
+
+/** Everything that can be grabbed on a selection: what resizes it, and what turns it. */
+export function getSelectionHandles(selected: Elements, zoom: number): Handle[] {
+  const [only] = selected;
+  if (!only || selected.some(({ locked }) => locked)) return [];
+  if (selected.length === 1) {
+    if (isLine(only)) return getHandles(only, zoom);
+    return [...getHandles(only, zoom), ...turnHandles([rotateHandle(only, zoom)], only)];
+  }
+  const bounds = boundsOfElements(selected);
+  return [...getResizeHandles(bounds, zoom), rotateHandle(bounds, zoom)];
+}
+
+function rotateHandle({ x, y, width }: Rect, zoom: number): Handle {
+  return { id: "rotate", x: x + width / 2, y: y - (SELECTION_PADDING + ROTATE_GAP) / zoom };
+}
+
+function turnHandles(handles: Handle[], element: DoodleElement): Handle[] {
+  const angle = angleOf(element);
+  if (angle === 0) return handles;
+  const center = centerOf(element);
+  return handles.map((handle) => ({ ...handle, ...rotatePoint(handle, center, angle) }));
 }
 
 /** The handles around one element or a whole selection. */
@@ -173,17 +220,17 @@ export function getResizeHandles(
   return handles;
 }
 
-/** The smallest rectangle around all of these elements. */
+/** The smallest rectangle around all of these elements, as they look. */
 export function boundsOfElements(elements: Elements): Rect {
   return boundsOf(
-    elements.flatMap(({ x, y, width, height }) => [
+    elements.map(outerBounds).flatMap(({ x, y, width, height }) => [
       { x, y },
       { x: x + width, y: y + height },
     ]),
   );
 }
 
-/** Drags one of an element's resize handles by `delta`. */
+/** Drags one of an element's resize handles by `delta`, along its own sides if it is turned. */
 export function resizeElement(
   element: DoodleElement,
   handle: ResizeHandleId,
@@ -191,9 +238,54 @@ export function resizeElement(
   keepRatio: boolean,
   fitText: FitText,
 ): DoodleElement {
+  const angle = angleOf(element);
+  if (angle !== 0) {
+    const level = withAngle(element, 0);
+    const along = rotatePoint(delta, { x: 0, y: 0 }, -angle);
+    const resized = resizeElement(level, handle, along, keepRatio, fitText);
+    return resized === level ? element : reanchor(element, withAngle(resized, angle));
+  }
   if (element.type === "text") return resizeTextBox(element, handle, delta, fitText);
   const scaling = getScaling(element, handle, delta, keepRatio);
   return scaling ? scaleElement(element, scaling, fitText) : element;
+}
+
+/** Turns the chosen elements around one point, clockwise. */
+export function rotateElements(
+  elements: Elements,
+  ids: Ids,
+  center: Vec,
+  angle: number,
+): Elements {
+  if (angle === 0) return elements;
+  return releaseArrows(elements, ids).map((element) => {
+    if (!ids.has(element.id)) return element;
+    if (isLine(element)) {
+      const [start, end] = endsOf(element);
+      return replaceEnds(element, rotatePoint(start, center, angle), rotatePoint(end, center, angle));
+    }
+    const middle = centerOf(element);
+    const moved = rotatePoint(middle, center, angle);
+    return withAngle(
+      { ...element, x: element.x + moved.x - middle.x, y: element.y + moved.y - middle.y },
+      angleOf(element) + angle,
+    );
+  });
+}
+
+/**
+ * Sets the size of a text box to hold its text. Text that isn't wrapped grows away from the side
+ * it is aligned to.
+ */
+export function refitText(element: TextElement, fitText: FitText): TextElement {
+  const next = fitText(element);
+  const shift = (element.width - next.width) * alignShare(element);
+  return reanchor(element, shift === 0 ? next : { ...next, x: next.x + shift });
+}
+
+/** How much of the free space beside a line of text goes on its left. */
+export function alignShare(element: TextElement): number {
+  return { left: 0, center: 0.5, right: 1 }[styleOf(element, "textAlign")];
 }
 
 /** Drags a handle of the box around several elements, stretching them all with it. */
@@ -277,6 +369,29 @@ function scaleElement(
   { anchor, scaleX, scaleY }: Scaling,
   fitText: FitText,
 ): DoodleElement {
+  const angle = angleOf(element);
+  if (angle !== 0) {
+    // A turned box can't lean, so it is stretched along its own sides by about as much.
+    const level = withAngle(element, 0);
+    const center = centerOf(element);
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const scaled = scaleElement(
+      level,
+      {
+        anchor: center,
+        scaleX: Math.sign(scaleX) * Math.hypot(cos * scaleX, sin * scaleY),
+        scaleY: Math.sign(scaleY) * Math.hypot(sin * scaleX, cos * scaleY),
+      },
+      fitText,
+    );
+    const moved = {
+      ...scaled,
+      x: anchor.x + (center.x - anchor.x) * scaleX - scaled.width / 2,
+      y: anchor.y + (center.y - anchor.y) * scaleY - scaled.height / 2,
+    };
+    return withAngle(moved, scaleX * scaleY < 0 ? -angle : angle);
+  }
   const { x, y, width, height } = element;
   const place = (point: Vec): Vec => ({
     x: anchor.x + (point.x - anchor.x) * scaleX,
@@ -292,8 +407,11 @@ function scaleElement(
       return createPen(element, element.points.map(placePoint));
     case "line":
     case "arrow": {
-      const [start, end] = element.points;
-      return createLine(element.type, element, placePoint(start), placePoint(end));
+      const [start, end] = endsOf(element);
+      const next = { ...element, ...createLine(element.type, element, place(start), place(end)) };
+      // A mirrored curve bows out to the other side.
+      if (element.route === "curved" && scaleX * scaleY < 0) next.bend = -bendOf(element);
+      return next;
     }
     case "text": {
       // Keeps its letter size, and stays centered on the same spot, such as inside a shape.
@@ -328,15 +446,19 @@ export function moveEndpoint(
   handle: EndpointHandleId,
   place: (otherEnd: Vec) => Vec,
 ): DoodleElement {
-  if (element.type !== "line" && element.type !== "arrow") return element;
-  const [start, end] = element.points.map((point) => ({
-    x: element.x + point.x,
-    y: element.y + point.y,
-  })) as [Vec, Vec];
+  if (!isLine(element)) return element;
+  const [start, end] = endsOf(element);
   const [moving, other] = handle === "start" ? [start, end] : [end, start];
   const placed = place(other);
   if (placed.x === moving.x && placed.y === moving.y) return element;
   return handle === "start"
-    ? createLine(element.type, element, placed, end)
-    : createLine(element.type, element, start, placed);
+    ? replaceEnds(element, placed, end)
+    : replaceEnds(element, start, placed);
+}
+
+function replaceEnds(line: LineElement, start: Vec, end: Vec): LineElement {
+  const next = { ...line, ...createLine(line.type, line, start, end) };
+  // If it is still attached, this is worked out again.
+  delete next.axis;
+  return next;
 }

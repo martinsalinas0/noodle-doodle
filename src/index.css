@@ -91,6 +91,8 @@ body {
 .history-controls,
 .style-toggle,
 .menu-toggle,
+.find-bar,
+.arrange-panel,
 .zoom-controls {
   position: fixed;
   display: flex;
@@ -116,6 +118,44 @@ body {
   bottom: max(16px, env(safe-area-inset-bottom));
 }
 
+.arrange-panel {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.find-bar {
+  top: calc(max(12px, env(safe-area-inset-top)) + 68px);
+  left: 50%;
+  z-index: 1;
+  align-items: center;
+  max-width: calc(100vw - 32px);
+  font: 14px/1.3 system-ui, sans-serif;
+  color: var(--ink);
+  transform: translateX(-50%);
+}
+
+.find-bar input {
+  flex: 1;
+  width: 200px;
+  min-width: 0;
+  height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 9px;
+}
+
+.find-count {
+  min-width: 68px;
+  text-align: right;
+  white-space: nowrap;
+  opacity: 0.7;
+}
+
 .history-controls {
   bottom: max(16px, env(safe-area-inset-bottom));
   left: max(16px, env(safe-area-inset-left));
@@ -132,6 +172,8 @@ body {
   right: max(16px, env(safe-area-inset-right));
   z-index: 1;
   display: grid;
+  /* Fixed, so that unfolding a section only makes it taller. */
+  width: min(290px, 100vw - 32px);
   max-height: calc(100dvh - 94px);
   padding: 6px;
   overflow-y: auto;
@@ -188,6 +230,7 @@ body {
 .notices {
   position: fixed;
   top: calc(max(12px, env(safe-area-inset-top)) + 68px);
+  z-index: 1;
   left: 50%;
   display: grid;
   gap: 8px;
@@ -196,6 +239,11 @@ body {
   color: var(--ink);
   pointer-events: none;
   transform: translateX(-50%);
+}
+
+/* Below the search bar while that is open. */
+.find-bar ~ .notices {
+  top: calc(max(12px, env(safe-area-inset-top)) + 134px);
 }
 
 .notices p {
@@ -278,14 +326,68 @@ body {
   border-radius: 8px;
 }
 
-.current-board {
-  display: block;
-  max-width: 190px;
-  overflow: hidden;
-  font-weight: 400;
-  text-overflow: ellipsis;
+.menu-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
   white-space: nowrap;
+}
+
+.menu-row svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.menu-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: 400 13px/1.3 system-ui, sans-serif;
+  text-align: right;
+  text-overflow: ellipsis;
   opacity: 0.7;
+}
+
+.menu-row .menu-chevron {
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+}
+
+.menu-row[aria-expanded="true"] .menu-chevron {
+  transform: rotate(90deg);
+}
+
+/* Lines up with the labels above, past their icons. */
+.menu-section {
+  display: grid;
+  margin: 0 0 4px 21px;
+  padding-left: 9px;
+  border-left: 1.5px solid var(--divider);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .menu-chevron {
+    transition: transform 120ms;
+  }
+
+  .menu-section {
+    animation: unfold 120ms ease-out;
+  }
+
+  @keyframes unfold {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
 }
 
 .menu-panel label[data-disabled="true"] {
@@ -320,6 +422,35 @@ body {
   border: 1.5px solid var(--ink);
   border-radius: 11px 14px 10px 15px;
   box-shadow: 2px 3px 0 var(--shadow);
+}
+
+.style-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -4px -6px -4px;
+  padding: 4px 6px;
+  font: 600 13px/1.4 system-ui, sans-serif;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.style-fold:hover {
+  background: var(--hover);
+}
+
+.style-fold svg,
+.style-icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .style-section > div {
@@ -451,8 +582,23 @@ body {
   border-radius: 6px;
 }
 
+/* On larger screens the button takes the place of the folded panel. */
+@media (width >= 760px) {
+  .style-toggle[data-folded="true"] {
+    top: max(12px, env(safe-area-inset-top));
+    right: auto;
+    bottom: auto;
+    left: max(16px, env(safe-area-inset-left));
+    display: flex;
+  }
+
+  .style-panel[data-folded="true"] {
+    display: none;
+  }
+}
+
 /* Too narrow for the panel and toolbar side by side. */
-@media (width < 1040px) {
+@media (width < 1140px) {
   .style-panel {
     top: calc(max(12px, env(safe-area-inset-top)) + 70px);
     max-height: calc(100dvh - 180px);
@@ -460,14 +606,14 @@ body {
 }
 
 /* Here the zoom buttons would run into the selection actions. */
-@media (width < 800px) {
+@media (width < 900px) {
   .zoom-controls {
     display: none;
   }
 }
 
 /* Small screens stack the bottom controls and tuck the style panel behind a button. */
-@media (width < 680px) {
+@media (width < 760px) {
   .history-controls {
     bottom: calc(max(16px, env(safe-area-inset-bottom)) + 68px);
   }
@@ -515,6 +661,10 @@ body {
     display: none;
   }
 
+  .style-fold {
+    display: none;
+  }
+
   .style-option {
     min-width: 38px;
     height: 38px;
@@ -527,7 +677,15 @@ body {
 }
 
 /* Keeps tooltips above the other panels. */
-:is(.toolbar, .selection-actions, .history-controls, .menu-toggle, .zoom-controls):is(
+:is(
+  .toolbar,
+  .selection-actions,
+  .history-controls,
+  .menu-toggle,
+  .find-bar,
+  .zoom-controls,
+  .style-toggle
+):is(
     :hover,
     :focus-within
   ) {
@@ -555,13 +713,14 @@ body {
   transform: translateX(-50%);
 }
 
-:is(.toolbar, .menu-toggle) .tooltip {
+:is(.toolbar, .menu-toggle, .find-bar, .style-toggle[data-folded="true"]) .tooltip {
   top: calc(100% + 14px);
   bottom: auto;
 }
 
 /* Near the sides of the window, tooltips line up with their button to stay on screen. */
-.history-controls .tooltip {
+.history-controls .tooltip,
+.style-toggle[data-folded="true"] .tooltip {
   left: 0;
   transform: none;
 }
@@ -625,6 +784,8 @@ button[aria-expanded="true"] > .tooltip {
 
 .icon-button:focus-visible,
 .style-option:focus-visible,
+.style-fold:focus-visible,
+.find-bar input:focus-visible,
 .board-list input:focus-visible,
 .text-button:focus-visible {
   outline: 2.5px solid var(--focus);

@@ -149,7 +149,7 @@ describe("findBinding", () => {
     const point = { x: 200, y: 200 };
     expect(findBinding([hollow], point, far, 10)).toBeUndefined();
     expect(findBinding([filled], point, far, 10)).toEqual({ id: "filled", x: 0.5, y: 0.5 });
-    const label = createLabel(identity, hollow, 28);
+    const label = createLabel(identity, hollow, { ...DEFAULT_STYLE, fontSize: 28 });
     expect(findBinding([hollow, label], point, far, 10)?.id).toBe("hollow");
   });
 
@@ -175,7 +175,7 @@ describe("findBinding", () => {
 
 describe("text inside shapes", () => {
   const shape = box("shape", [100, 100, 216, 100]);
-  const label = { ...createLabel(identity, shape, 28), id: "label", text: "hello" };
+  const label = { ...createLabel(identity, shape, { ...DEFAULT_STYLE, fontSize: 28 }), id: "label", text: "hello" };
 
   it("is centered and wraps to the shape", () => {
     const placed = layoutLabel(label, shape, fitText);

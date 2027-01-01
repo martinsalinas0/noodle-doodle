@@ -1,5 +1,11 @@
 import { attachArrow, findBinding } from "../core/attachments";
-import { createIdentity, isAccidental, type ElementIdentity } from "../core/elements";
+import {
+  createIdentity,
+  isAccidental,
+  restyleElement,
+  type ElementIdentity,
+} from "../core/elements";
+import { endsOf } from "../core/route";
 import { withBindings } from "../core/transform";
 import type { DoodleElement, Vec } from "../core/types";
 import { ATTACH_REACH } from "./reach";
@@ -15,10 +21,7 @@ type DragShape = Pick<Tool, "id" | "label" | "shortcut"> & {
 function attach(element: DoodleElement, event: ToolEvent, context: ToolContext): DoodleElement {
   if (element.type !== "arrow") return element;
   const { elements, setHints } = context;
-  const [start, end] = element.points.map(({ x, y }) => ({
-    x: element.x + x,
-    y: element.y + y,
-  })) as [Vec, Vec];
+  const [start, end] = endsOf(element);
   const reach = ATTACH_REACH / event.zoom;
   const startBinding = event.free ? undefined : findBinding(elements, start, end, reach);
   const endBinding = event.free ? undefined : findBinding(elements, end, start, reach);
@@ -32,8 +35,14 @@ function attach(element: DoodleElement, event: ToolEvent, context: ToolContext):
 export function createDragShapeTool({ constrain, create, ...info }: DragShape): Tool {
   let drag: { start: Vec; identity: ElementIdentity } | null = null;
 
-  const shapeAt = ({ start, identity }: NonNullable<typeof drag>, event: ToolEvent) =>
-    create(identity, start, event.shift ? constrain(start, event.world) : event.world);
+  const shapeAt = (
+    { start, identity }: NonNullable<typeof drag>,
+    event: ToolEvent,
+    { style: { route } }: ToolContext,
+  ) => {
+    const end = event.shift ? constrain(start, event.world) : event.world;
+    return restyleElement(create(identity, start, end), { route });
+  };
 
   return {
     ...info,
@@ -41,11 +50,11 @@ export function createDragShapeTool({ constrain, create, ...info }: DragShape): 
       drag = { start: event.world, identity: createIdentity(context.style) };
     },
     onPointerMove(event, context) {
-      if (drag) context.setDraft(attach(shapeAt(drag, event), event, context));
+      if (drag) context.setDraft(attach(shapeAt(drag, event, context), event, context));
     },
     onPointerUp(event, context) {
       if (!drag) return;
-      const element = shapeAt(drag, event);
+      const element = shapeAt(drag, event, context);
       drag = null;
       if (isAccidental(element, event.zoom)) context.setDraft(null);
       else context.commit(attach(element, event, context));

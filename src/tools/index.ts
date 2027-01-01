@@ -2,7 +2,9 @@ import { arrowTool } from "./arrow";
 import { diamondTool } from "./diamond";
 import { ellipseTool } from "./ellipse";
 import { eraserTool } from "./eraser";
+import { laserTool } from "./laser";
 import { lineTool } from "./line";
+import { noteTool } from "./note";
 import { penTool } from "./pen";
 import { rectangleTool } from "./rectangle";
 import { selectTool } from "./select";
@@ -19,7 +21,9 @@ export const tools: readonly Tool[] = [
   arrowTool,
   penTool,
   textTool,
+  noteTool,
   eraserTool,
+  laserTool,
 ];
 
 export function getTool(id: ToolId): Tool {

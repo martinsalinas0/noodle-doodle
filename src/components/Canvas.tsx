@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { createFrameLoop } from "../render/frameLoop";
+import { LASER_TIME } from "../render/drawLaser";
 import { onPictureReady } from "../render/pictures";
 import { renderScene } from "../render/renderScene";
 import { useBoardStore } from "../store/store";
@@ -23,21 +24,29 @@ export function Canvas() {
 
     const loop = createFrameLoop(() => {
       const state = useBoardStore.getState();
-      const { camera, draft, marquee, selectedIds, editingText, theme, hints } = state;
+      const { camera, draft, marquee, selectedIds, editingText, theme, hints, backdrop, foundId } = state;
+      const now = performance.now();
+      const laser = state.laser.filter(({ time }) => now - time < LASER_TIME);
       // The editor shows this text instead.
       const elements = (state.preview ?? state.elements).filter(({ id }) => id !== editingText?.id);
       renderScene(ctx, {
         camera,
         theme,
+        backdrop,
+        laser,
+        now,
         elements,
         draft,
         selected: elements.filter(({ id }) => selectedIds.has(id)),
         marquee,
         targets: elements.filter(({ id }) => hints.targetIds.includes(id)),
         guides: hints.guides,
+        found: elements.find(({ id }) => id === foundId),
         size: { width: canvas.clientWidth, height: canvas.clientHeight },
         dpr: window.devicePixelRatio || 1,
       });
+      // Keeps drawing until the whole line has faded.
+      if (laser.length > 0) loop.request();
     });
 
     const listeners = new AbortController();
