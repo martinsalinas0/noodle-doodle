@@ -6,21 +6,31 @@ type IconButtonProps = {
   shortcut?: string;
   /** Set only for buttons that stay on, such as the active tool. */
   pressed?: boolean;
+  disabled?: boolean;
   /** SVG shapes on a 24 by 24 grid. */
   children: ReactNode;
   onClick: () => void;
 };
 
-export function IconButton({ label, shortcut, pressed, children, onClick }: IconButtonProps) {
+export function IconButton({
+  label,
+  shortcut,
+  pressed,
+  disabled,
+  children,
+  onClick,
+}: IconButtonProps) {
   return (
     <button
       type="button"
       className="icon-button"
       aria-label={label}
       aria-pressed={pressed}
+      // Unlike the plain attribute, this lets keyboard users keep their place.
+      aria-disabled={disabled}
       title={shortcut ? `${label} (${shortcut})` : label}
       onClick={(event) => {
-        onClick();
+        if (!disabled) onClick();
         // After a pointer click, give up focus so that Space pans instead of
         // pressing this button again. Keyboard clicks have a detail of 0.
         if (event.detail > 0) event.currentTarget.blur();

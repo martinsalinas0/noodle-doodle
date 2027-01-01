@@ -6,6 +6,7 @@ import {
   moveEndpoint,
   removeElements,
   reorderElements,
+  replaceElement,
   resizeElement,
   translateElements,
   type ResizeHandleId,
@@ -110,6 +111,18 @@ describe("moveEndpoint", () => {
         { x: 0, y: 30 },
       ],
     });
+  });
+});
+
+describe("edits that change nothing", () => {
+  it("return the same objects", () => {
+    const zero = { x: 0, y: 0 };
+    const arrow = createLine("arrow", identity, { x: 3.3, y: 0.1 }, { x: 50.7, y: 50.2 });
+    const end = getHandles(arrow, 1)[1]!;
+    expect(translateElements(named, new Set(["a"]), zero)).toBe(named);
+    expect(resizeElement(stroke, "nw", zero, false)).toBe(stroke);
+    expect(moveEndpoint(arrow, "end", () => ({ x: end.x, y: end.y }))).toBe(arrow);
+    expect(replaceElement(named, named[1]!)).toBe(named);
   });
 });
 

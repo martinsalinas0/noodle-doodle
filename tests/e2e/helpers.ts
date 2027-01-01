@@ -58,10 +58,11 @@ export async function drag(page: Page, from: Vec, to: Vec) {
   await page.mouse.up();
 }
 
+/** Starts the test from these elements, with nothing to undo. */
 export function setElements(page: Page, elements: DoodleElement[]): Promise<void> {
   return page.evaluate(async (next) => {
     const path = "/src/store/store.ts";
     const { useBoardStore } = await import(path);
-    useBoardStore.getState().commitElements(next);
+    useBoardStore.setState({ elements: next, history: { past: [], future: [] } });
   }, elements);
 }

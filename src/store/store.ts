@@ -2,6 +2,14 @@ import { create } from "zustand";
 import { INITIAL_CAMERA } from "../core/camera";
 import { DEFAULT_STYLE, type ElementStyle } from "../core/elements";
 import type { Rect } from "../core/geometry";
+import {
+  EMPTY_HISTORY,
+  recordHistory,
+  redoHistory,
+  undoHistory,
+  type History,
+  type HistoryStep,
+} from "../core/history";
 import { copyElements, removeElements, reorderElements } from "../core/transform";
 import type { Camera, DoodleElement } from "../core/types";
 import type { ToolId } from "../tools/types";
@@ -15,6 +23,8 @@ type BoardState = {
   camera: Camera;
   /** The board itself. Array order is z-order, with the last element on top. */
   elements: Elements;
+  /** Earlier and undone versions of `elements`, one per completed action. */
+  history: History<Elements>;
   /** The element being drawn right now. It joins `elements` only when finished. */
   draft: DoodleElement | null;
   /** Shown instead of `elements` while a move or resize is in progress. */
@@ -32,8 +42,13 @@ type BoardState = {
   setMarquee: (marquee: Rect | null) => void;
   /** Adds one finished element. */
   commitElement: (element: DoodleElement) => void;
-  /** Replaces the board with an edited version. Every change to saved elements ends here. */
+  /**
+   * Saves an edited version of the board as one undoable action. Every change goes through
+   * here. Passing the current elements back only clears the draft and preview.
+   */
   commitElements: (elements: Elements) => void;
+  undo: () => void;
+  redo: () => void;
   setTool: (toolId: ToolId) => void;
   select: (ids: Iterable<string>) => void;
   deleteSelected: () => void;
@@ -44,6 +59,7 @@ type BoardState = {
 export const useBoardStore = create<BoardState>()((set, get) => ({
   camera: INITIAL_CAMERA,
   elements: [],
+  history: EMPTY_HISTORY,
   draft: null,
   preview: null,
   selectedIds: new Set(),
@@ -58,10 +74,16 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
   commitElements: (elements) =>
     set((state) => ({
       elements,
+      history:
+        elements === state.elements
+          ? state.history
+          : recordHistory(state.history, state.elements),
       draft: null,
       preview: null,
       selectedIds: keepExisting(state.selectedIds, elements),
     })),
+  undo: () => set((state) => stepThroughHistory(state, undoHistory)),
+  redo: () => set((state) => stepThroughHistory(state, redoHistory)),
   setTool: (toolId) =>
     set((state) => ({
       toolId,
@@ -84,10 +106,24 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
   },
   reorderSelected: (to) => {
     const { elements, selectedIds, commitElements } = get();
-    const next = reorderElements(elements, selectedIds, to);
-    if (next !== elements) commitElements(next);
+    commitElements(reorderElements(elements, selectedIds, to));
   },
 }));
+
+function stepThroughHistory(
+  state: BoardState,
+  step: (history: History<Elements>, present: Elements) => HistoryStep<Elements> | null,
+): Partial<BoardState> {
+  // Ignored in the middle of a drag, which isn't an action yet.
+  if (state.draft || state.preview || state.marquee) return {};
+  const result = step(state.history, state.elements);
+  if (!result) return {};
+  return {
+    elements: result.present,
+    history: result.history,
+    selectedIds: keepExisting(state.selectedIds, result.present),
+  };
+}
 
 function keepExisting(ids: Iterable<string>, elements: Elements): ReadonlySet<string> {
   const existing = new Set(elements.map(({ id }) => id));

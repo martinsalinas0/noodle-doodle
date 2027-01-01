@@ -39,10 +39,9 @@ body {
 }
 
 .toolbar,
-.selection-actions {
+.selection-actions,
+.history-controls {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
   gap: 4px;
   padding: 5px;
@@ -52,12 +51,30 @@ body {
   box-shadow: 2px 3px 0 rgb(43 40 36 / 15%);
 }
 
+.toolbar,
+.selection-actions {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 .toolbar {
   top: max(12px, env(safe-area-inset-top));
 }
 
 .selection-actions {
   bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.history-controls {
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: max(16px, env(safe-area-inset-left));
+}
+
+/* Leave room for the selection actions below. */
+@media (width < 560px) {
+  .history-controls {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 68px);
+  }
 }
 
 .icon-button {
@@ -76,6 +93,12 @@ body {
 
 .icon-button:hover {
   background: #f3efe6;
+}
+
+.icon-button[aria-disabled="true"] {
+  color: #b5b0a6;
+  background: none;
+  cursor: default;
 }
 
 .icon-button[aria-pressed="true"] {

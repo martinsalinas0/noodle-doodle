@@ -16,7 +16,12 @@ const MIN_SIDE_FOR_MIDDLE_HANDLE = 40;
 /** Resizing stops here instead of at zero, since a flattened element can't be stretched back. */
 const MIN_SIZE = 1;
 
+/**
+ * Like every edit here, returns the same array when nothing changes, so that a drag ending
+ * where it began is not saved as an action.
+ */
 export function translateElements(elements: Elements, ids: Ids, delta: Vec): Elements {
+  if (delta.x === 0 && delta.y === 0) return elements;
   return elements.map((element) =>
     ids.has(element.id)
       ? { ...element, x: element.x + delta.x, y: element.y + delta.y }
@@ -25,6 +30,7 @@ export function translateElements(elements: Elements, ids: Ids, delta: Vec): Ele
 }
 
 export function replaceElement(elements: Elements, next: DoodleElement): Elements {
+  if (elements.includes(next)) return elements;
   return elements.map((element) => (element.id === next.id ? next : element));
 }
 
@@ -121,6 +127,8 @@ export function resizeElement(
     scaleY = Math.sign(scaleY) * scale;
   }
 
+  if (scaleX === 1 && scaleY === 1) return element;
+
   const place = (point: Vec): Vec => ({
     x: anchor.x + (point.x - anchor.x) * scaleX,
     y: anchor.y + (point.y - anchor.y) * scaleY,
@@ -157,7 +165,10 @@ export function moveEndpoint(
     x: element.x + point.x,
     y: element.y + point.y,
   })) as [Vec, Vec];
+  const [moving, other] = handle === "start" ? [start, end] : [end, start];
+  const placed = place(other);
+  if (placed.x === moving.x && placed.y === moving.y) return element;
   return handle === "start"
-    ? createLine(element.type, element, place(end), end)
-    : createLine(element.type, element, start, place(start));
+    ? createLine(element.type, element, placed, end)
+    : createLine(element.type, element, start, placed);
 }

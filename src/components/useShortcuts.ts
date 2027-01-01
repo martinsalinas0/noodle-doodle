@@ -22,6 +22,10 @@ export function useShortcuts(): void {
           // Even with nothing selected, so the browser never offers to bookmark the page.
           event.preventDefault();
           if (!event.repeat) board.duplicateSelected();
+        } else if (key === "Z") {
+          event.preventDefault();
+          if (event.shiftKey) board.redo();
+          else board.undo();
         }
         return;
       }
