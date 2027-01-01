@@ -79,6 +79,12 @@ describe("fitCamera", () => {
     expectClose(worldToScreen({ x: 250, y: 0 }, camera), { x: 500, y: 250 });
   });
 
+  it("leaves a margin free on every side", () => {
+    const camera = fitCamera({ x: 0, y: 0, width: 1000, height: 1000 }, view, 50);
+    expectClose(worldToScreen({ x: 500, y: 0 }, camera), { x: 500, y: 50 });
+    expectClose(worldToScreen({ x: 500, y: 1000 }, camera), { x: 500, y: 450 });
+  });
+
   it("zooms out to show large content", () => {
     const camera = fitCamera({ x: 0, y: 0, width: 1000, height: 2000 }, view);
     expect(camera.zoom).toBe(0.25);

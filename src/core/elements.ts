@@ -3,17 +3,22 @@ import type { BaseElement, DoodleElement, Point, TextElement, Vec } from "./type
 
 export type ElementStyle = Pick<
   BaseElement,
-  "strokeColor" | "fillColor" | "strokeWidth" | "opacity"
+  "strokeColor" | "fillColor" | "fillStyle" | "strokeWidth" | "opacity"
 >;
+
+/** Every choice in the style panel. Only text elements have a font size. */
+export type StyleChoices = ElementStyle & { fontSize: number };
 
 /** Everything about an element that stays the same while it is being dragged out. */
 export type ElementIdentity = ElementStyle & Pick<BaseElement, "id" | "seed">;
 
-export const DEFAULT_STYLE: ElementStyle = {
+export const DEFAULT_STYLE: StyleChoices = {
   strokeColor: "#1f1d1a",
   fillColor: null,
+  fillStyle: "sketchy",
   strokeWidth: 2,
   opacity: 1,
+  fontSize: 28,
 };
 
 /** A pen stroke is drawn this much thicker than its strokeWidth, which it then varies. */
@@ -27,14 +32,23 @@ export const FILL_GAP = 6;
  * about 1.36. Any less and they would spill out of the text editor.
  */
 export const TEXT_LINE_HEIGHT = 1.4;
-const DEFAULT_FONT_SIZE = 28;
 
 /** Drags shorter than this many screen pixels are treated as accidental clicks. */
 const MIN_DRAG = 4;
 const MAX_SEED = 2 ** 31 - 1;
 
 export function createIdentity(style: ElementStyle): ElementIdentity {
-  return { ...style, id: createId(), seed: createSeed() };
+  // Picked one by one, since the style may hold choices that only matter to some elements.
+  const { strokeColor, fillColor, fillStyle, strokeWidth, opacity } = style;
+  return {
+    strokeColor,
+    fillColor,
+    fillStyle,
+    strokeWidth,
+    opacity,
+    id: createId(),
+    seed: createSeed(),
+  };
 }
 
 /** Never 0, which roughjs would treat as "random every time". */
@@ -83,8 +97,12 @@ export function createPen(identity: ElementIdentity, worldPoints: readonly Point
 }
 
 /** Empty text whose first line is centered on `position`. Its width is set once it is typed. */
-export function createText(identity: ElementIdentity, position: Vec): TextElement {
-  const height = DEFAULT_FONT_SIZE * TEXT_LINE_HEIGHT;
+export function createText(
+  identity: ElementIdentity,
+  position: Vec,
+  fontSize: number = DEFAULT_STYLE.fontSize,
+): TextElement {
+  const height = fontSize * TEXT_LINE_HEIGHT;
   return {
     ...identity,
     type: "text",
@@ -93,7 +111,7 @@ export function createText(identity: ElementIdentity, position: Vec): TextElemen
     width: 0,
     height,
     text: "",
-    fontSize: DEFAULT_FONT_SIZE,
+    fontSize,
   };
 }
 
@@ -102,23 +120,28 @@ export function hasFill(type: DoodleElement["type"]): boolean {
   return type === "rectangle" || type === "ellipse";
 }
 
-export function hasStrokeWidth(type: DoodleElement["type"]): boolean {
-  return type !== "text";
+/** Whether a style choice makes any difference to this type of element. */
+export function appliesTo(key: keyof StyleChoices, type: DoodleElement["type"]): boolean {
+  if (key === "fillColor" || key === "fillStyle") return hasFill(type);
+  if (key === "strokeWidth") return type !== "text";
+  if (key === "fontSize") return type === "text";
+  return true;
 }
 
 /** Returns the same element if the change makes no difference to it. */
 export function restyleElement<T extends DoodleElement>(
   element: T,
-  change: Partial<ElementStyle>,
+  change: Partial<StyleChoices>,
 ): T {
-  const relevant = { ...change };
-  if (!hasFill(element.type)) delete relevant.fillColor;
-  if (!hasStrokeWidth(element.type)) delete relevant.strokeWidth;
-  const next = { ...element, ...relevant };
-  const isSame = (Object.keys(relevant) as (keyof ElementStyle)[]).every(
-    (key) => next[key] === element[key],
+  const current = element as Partial<StyleChoices>;
+  const relevant = Object.fromEntries(
+    Object.entries(change).filter(
+      ([key, value]) =>
+        appliesTo(key as keyof StyleChoices, element.type) &&
+        current[key as keyof StyleChoices] !== value,
+    ),
   );
-  return isSame ? element : next;
+  return Object.keys(relevant).length > 0 ? { ...element, ...relevant } : element;
 }
 
 function relativeTo(origin: Vec, point: Point): Point {

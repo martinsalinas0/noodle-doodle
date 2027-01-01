@@ -8,10 +8,13 @@ import {
 } from "../core/geometry";
 import { findElementAt } from "../core/hitTest";
 import {
+  boundsOfElements,
   getHandles,
+  getResizeHandles,
   moveEndpoint,
   replaceElement,
   resizeElement,
+  resizeElements,
   translateElements,
   type Handle,
 } from "../core/transform";
@@ -45,7 +48,7 @@ type Action = {
 };
 type Gesture = Action & { start: Vec; dragging: boolean; selectedBefore: ReadonlySet<string> };
 type Target =
-  | { kind: "handle"; element: DoodleElement; handle: Handle }
+  | { kind: "handle"; selected: Elements; handle: Handle }
   | { kind: "element"; element: DoodleElement }
   | { kind: "insideSelection" }
   | { kind: "nothing" };
@@ -58,9 +61,13 @@ function findTarget(event: ToolEvent, { elements, selectedIds }: ToolContext): T
   const selected = elements.filter(({ id }) => selectedIds.has(id));
 
   const [only] = selected;
-  if (only && selected.length === 1) {
-    const handle = findHandleAt(only, world, zoom, HANDLE_REACH[precision] / zoom);
-    if (handle) return { kind: "handle", element: only, handle };
+  if (only) {
+    const handles =
+      selected.length === 1
+        ? getHandles(only, zoom)
+        : getResizeHandles(boundsOfElements(selected), zoom);
+    const handle = findHandleAt(handles, world, HANDLE_REACH[precision] / zoom);
+    if (handle) return { kind: "handle", selected, handle };
   }
   const element = findElementAt(elements, world, HIT_TOLERANCE[precision] / zoom);
   if (element) return { kind: "element", element };
@@ -73,14 +80,9 @@ function findTarget(event: ToolEvent, { elements, selectedIds }: ToolContext): T
   return { kind: isInside ? "insideSelection" : "nothing" };
 }
 
-function findHandleAt(
-  element: DoodleElement,
-  { x, y }: Vec,
-  zoom: number,
-  reach: number,
-): Handle | undefined {
+function findHandleAt(handles: Handle[], { x, y }: Vec, reach: number): Handle | undefined {
   const distance = (handle: Handle) => Math.max(Math.abs(handle.x - x), Math.abs(handle.y - y));
-  return getHandles(element, zoom)
+  return handles
     .filter((handle) => distance(handle) <= reach)
     .sort((a, b) => distance(a) - distance(b))[0];
 }
@@ -101,8 +103,16 @@ function startAction(event: ToolEvent, context: ToolContext): Action {
   };
 
   switch (target.kind) {
-    case "handle":
-      return { drag: dragHandle(target.element, target.handle, start) };
+    case "handle": {
+      const { selected, handle } = target;
+      const [only] = selected;
+      const drag = dragHandle(selected, handle, start);
+      // The first click may have put a handle right under the second one.
+      if (only?.type === "text" && selected.length === 1 && event.isDoubleClick) {
+        return { drag, click: () => context.editText(only) };
+      }
+      return { drag };
+    }
 
     case "element": {
       const { element } = target;
@@ -141,11 +151,18 @@ function startAction(event: ToolEvent, context: ToolContext): Action {
   }
 }
 
-function dragHandle(element: DoodleElement, handle: Handle, start: Vec): Action["drag"] {
-  return (event, { elements }) => {
+function dragHandle(selected: Elements, handle: Handle, start: Vec): Action["drag"] {
+  return (event, { elements, selectedIds, fitText }) => {
     const delta = offsetFrom(start, event);
+    const [element] = selected;
+    if (!element) return elements;
     if (handle.id !== "start" && handle.id !== "end") {
-      return replaceElement(elements, resizeElement(element, handle.id, delta, event.shift));
+      return selected.length === 1
+        ? replaceElement(
+            elements,
+            resizeElement(element, handle.id, delta, event.shift, fitText),
+          )
+        : resizeElements(elements, selectedIds, handle.id, delta, event.shift, fitText);
     }
     const end = { x: handle.x + delta.x, y: handle.y + delta.y };
     const next = moveEndpoint(element, handle.id, (otherEnd) =>

@@ -13,8 +13,9 @@ and no server.
 
 - Rectangles, ellipses, lines, arrows, freehand pen, and text
 - Select, move, resize, duplicate, reorder, and delete
-- Colors, sketchy fills, stroke width, and opacity
-- Pan and zoom with a mouse, trackpad, or touchscreen
+- Text boxes that wrap to any width
+- Colors, sketchy or solid fills, stroke width, font size, and opacity
+- Pan and zoom with a mouse, trackpad, or touchscreen, or zoom to fit everything
 - Undo and redo
 - Saves automatically in your browser
 - PNG export, plus board files you can export and import

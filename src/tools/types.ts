@@ -1,5 +1,6 @@
-import type { ElementStyle } from "../core/elements";
+import type { StyleChoices } from "../core/elements";
 import type { Rect } from "../core/geometry";
+import type { FitText } from "../core/transform";
 import type { DoodleElement, Point, TextElement, Vec } from "../core/types";
 
 export type ToolId = "select" | "rectangle" | "ellipse" | "line" | "arrow" | "pen" | "text";
@@ -18,7 +19,7 @@ export type ToolEvent = {
 };
 
 export type ToolContext = {
-  style: ElementStyle;
+  style: StyleChoices;
   /** The saved board. It stays the same for the whole gesture. */
   elements: readonly DoodleElement[];
   selectedIds: ReadonlySet<string>;
@@ -34,6 +35,8 @@ export type ToolContext = {
   setMarquee: (marquee: Rect | null) => void;
   /** Opens the text editor on new or existing text. */
   editText: (element: TextElement) => void;
+  /** Measures text, which needs a browser, so tools can't do it themselves. */
+  fitText: FitText;
 };
 
 export type Tool = {

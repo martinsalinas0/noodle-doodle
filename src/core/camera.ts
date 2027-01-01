@@ -43,10 +43,17 @@ export function zoomAt(camera: Camera, anchor: Vec, zoom: number): Camera {
   };
 }
 
-/** Centers `content` in the view, zoomed out if needed to show all of it, but never in. */
-export function fitCamera(content: Rect, view: Size): Camera {
+/**
+ * Centers `content` in the view, zoomed out if needed to show all of it, but never in.
+ * `margin` is kept free on every side, in screen pixels.
+ */
+export function fitCamera(content: Rect, view: Size, margin = 0): Camera {
+  const room = {
+    width: Math.max(1, view.width - margin * 2),
+    height: Math.max(1, view.height - margin * 2),
+  };
   const zoom = clampZoom(
-    Math.min(1, view.width / content.width, view.height / content.height),
+    Math.min(1, room.width / content.width, room.height / content.height),
   );
   return {
     x: content.x + content.width / 2 - view.width / zoom / 2,

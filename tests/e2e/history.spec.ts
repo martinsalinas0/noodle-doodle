@@ -123,7 +123,14 @@ const actions: [string, (page: Page) => Promise<void>][] = [
       await page.keyboard.press("Escape");
     },
   ],
-  ...["Red stroke", "No fill", "Thick stroke", "50% opacity"].map(
+  [
+    "resizing several",
+    async (page) => {
+      await drag(page, { x: 150, y: 150 }, { x: 780, y: 600 });
+      await drag(page, { x: 728, y: 558 }, { x: 900, y: 650 });
+    },
+  ],
+  ...["Red stroke", "No fill", "Solid fill", "Thick stroke", "Font size 56", "50% opacity"].map(
     (option): [string, (page: Page) => Promise<void>] => [
       `restyling with ${option}`,
       async (page) => {

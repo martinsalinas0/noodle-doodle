@@ -58,9 +58,8 @@ body {
   left: 0;
   transform-origin: 0 0;
   margin: 0;
-  padding: 0;
   overflow: hidden;
-  white-space: pre;
+  overflow-wrap: break-word;
   background: none;
   border: 0;
   border-radius: 0;
@@ -367,7 +366,7 @@ body {
 }
 
 /* Here the zoom buttons would run into the selection actions. */
-@media (width < 600px) {
+@media (width < 700px) {
   .zoom-controls {
     display: none;
   }

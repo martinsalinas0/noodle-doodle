@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { fitCamera } from "../core/camera";
-import { exportBounds } from "../core/export";
 import { MAX_FILE_SIZE, parseImportedBoard, serializeBoard } from "../core/serialize";
 import { THEME_CHOICES } from "../core/theme";
 import { exportPng } from "../render/exportPng";
@@ -8,6 +6,7 @@ import { useBoardStore } from "../store/store";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { HelpDialog } from "./HelpDialog";
 import { IconButton } from "./IconButton";
+import { showWholeBoard } from "./showWholeBoard";
 
 const FILE_NAME = "noodle-doodle";
 
@@ -178,14 +177,11 @@ async function importFile(file: File): Promise<void> {
     return;
   }
 
-  const { commitElements, select, updateCamera } = useBoardStore.getState();
+  const { commitElements, select } = useBoardStore.getState();
   setNotice(null);
   select([]);
   commitElements(board.elements);
-  if (board.elements.length > 0) {
-    const size = { width: window.innerWidth, height: window.innerHeight };
-    updateCamera(() => fitCamera(exportBounds(board.elements), size));
-  }
+  showWholeBoard();
 }
 
 function download(content: Blob, name: string): void {

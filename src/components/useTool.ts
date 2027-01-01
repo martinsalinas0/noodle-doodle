@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from "react";
 import { screenToWorld } from "../core/camera";
 import type { Point, Vec } from "../core/types";
+import { fitText } from "../render/textLayout";
 import { useBoardStore } from "../store/store";
 import { getTool } from "../tools";
 import type { Tool, ToolContext, ToolEvent } from "../tools/types";
@@ -26,7 +27,7 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
 
     const getContext = (): ToolContext => {
       const state = useBoardStore.getState();
-      return { ...state, commit: state.commitElement };
+      return { ...state, commit: state.commitElement, fitText };
     };
 
     const toToolEvent = (event: PointerEvent): ToolEvent => {

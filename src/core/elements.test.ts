@@ -110,6 +110,7 @@ describe("restyleElement", () => {
     expect(restyleElement(box, { opacity: box.opacity })).toBe(box);
     expect(restyleElement(line, { fillColor: "#fff" })).toBe(line);
     const text = createText(identity, origin);
-    expect(restyleElement(text, { strokeWidth: 7 })).toBe(text);
+    expect(restyleElement(text, { strokeWidth: 7, fillStyle: "solid" })).toBe(text);
+    expect(restyleElement(box, { fontSize: 80 })).toBe(box);
   });
 });

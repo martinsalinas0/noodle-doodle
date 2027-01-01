@@ -16,6 +16,7 @@ export const MAX_FILE_SIZE = 20_000_000;
 /** In roughly the number of lines to draw. About 8,000 filled shapes of an ordinary size. */
 const MAX_DRAWING_WORK = 500_000;
 const WORK_PER_ELEMENT = 10;
+const WORK_PER_WRAPPED_LINE = 10;
 
 export function serializeBoard(elements: readonly DoodleElement[]): string {
   const file: DoodleFile = { version: 1, elements: [...elements] };
@@ -64,8 +65,17 @@ export function parseImportedBoard(text: string): ParsedBoard {
 function drawingWork(element: DoodleElement): number {
   let work = WORK_PER_ELEMENT;
   if (element.type === "pen") work += element.points.length;
-  if (element.type === "text") work += element.text.length;
-  if (hasFill(element.type) && element.fillColor !== null) {
+  if (element.type === "text") {
+    const { text, fontSize, wrapWidth } = element;
+    work += text.length;
+    if (wrapWidth !== undefined) {
+      // At most one line per letter, for letters about half as wide as they are tall.
+      const lines = text.length * Math.min(1, fontSize / 2 / wrapWidth);
+      work += lines * WORK_PER_WRAPPED_LINE;
+    }
+  }
+  const { fillColor, fillStyle } = element;
+  if (hasFill(element.type) && fillColor !== null && fillStyle === "sketchy") {
     work += (element.width + element.height) / FILL_GAP;
   }
   return work;
@@ -104,9 +114,23 @@ function parseElement(data: unknown): DoodleElement | null {
       return points && points.length > 0 ? { ...base, type: "pen", points } : null;
     }
     case "text": {
-      const { text, fontSize } = data;
-      if (typeof text !== "string" || !isNumber(fontSize, 0.01, MAX_SIZE)) return null;
-      return { ...base, type: "text", text, fontSize };
+      const { text, fontSize, wrapWidth, minHeight } = data;
+      if (
+        typeof text !== "string" ||
+        !isNumber(fontSize, 0.01, MAX_SIZE) ||
+        !(wrapWidth === undefined || isNumber(wrapWidth, 0.01, MAX_SIZE)) ||
+        !(minHeight === undefined || isNumber(minHeight, 0, MAX_SIZE))
+      ) {
+        return null;
+      }
+      return {
+        ...base,
+        type: "text",
+        text,
+        fontSize,
+        ...(wrapWidth !== undefined && { wrapWidth }),
+        ...(minHeight !== undefined && { minHeight }),
+      };
     }
     default:
       return null;
@@ -115,6 +139,8 @@ function parseElement(data: unknown): DoodleElement | null {
 
 function parseBase(data: Record<string, unknown>): BaseElement | null {
   const { id, x, y, width, height, strokeColor, fillColor, strokeWidth, opacity, seed } = data;
+  // Boards from before solid fills existed don't say.
+  const { fillStyle = "sketchy" } = data;
   if (
     typeof id !== "string" ||
     id === "" ||
@@ -124,6 +150,7 @@ function parseBase(data: Record<string, unknown>): BaseElement | null {
     !isNumber(height, 0, MAX_SIZE) ||
     !isColor(strokeColor) ||
     !(fillColor === null || isColor(fillColor)) ||
+    !(fillStyle === "sketchy" || fillStyle === "solid") ||
     !isNumber(strokeWidth, 0.01, MAX_STROKE_WIDTH) ||
     !isNumber(opacity, 0, 1) ||
     !isNumber(seed, 1, 2 ** 31) ||
@@ -131,7 +158,19 @@ function parseBase(data: Record<string, unknown>): BaseElement | null {
   ) {
     return null;
   }
-  return { id, x, y, width, height, strokeColor, fillColor, strokeWidth, opacity, seed };
+  return {
+    id,
+    x,
+    y,
+    width,
+    height,
+    strokeColor,
+    fillColor,
+    fillStyle,
+    strokeWidth,
+    opacity,
+    seed,
+  };
 }
 
 function parsePoints(data: unknown): Point[] | null {

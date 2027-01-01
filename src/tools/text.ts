@@ -27,9 +27,10 @@ export const textTool: Tool = {
     if (!pressed) return;
     const start = pressed;
     pressed = null;
+    const { style } = context;
     const existing = findText(start, context);
     if (existing) context.editText(existing);
-    else context.editText(createText(createIdentity(context.style), start.world));
+    else context.editText(createText(createIdentity(style), start.world, style.fontSize));
   },
   onCancel() {
     pressed = null;

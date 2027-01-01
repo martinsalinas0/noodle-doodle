@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { INITIAL_CAMERA } from "../core/camera";
-import { DEFAULT_STYLE, restyleElement, type ElementStyle } from "../core/elements";
+import { DEFAULT_STYLE, restyleElement, type StyleChoices } from "../core/elements";
 import type { Rect } from "../core/geometry";
 import {
   EMPTY_HISTORY,
@@ -18,7 +18,8 @@ import {
   restyleElements,
 } from "../core/transform";
 import type { Theme, ThemeChoice } from "../core/theme";
-import type { Camera, DoodleElement, Size, TextElement } from "../core/types";
+import type { Camera, DoodleElement, TextElement } from "../core/types";
+import { fitText } from "../render/textLayout";
 import type { ToolId } from "../tools/types";
 
 /** How far a duplicate lands from its original, in screen pixels. */
@@ -51,7 +52,7 @@ type BoardState = {
   theme: Theme;
   toolId: ToolId;
   /** Applied to new elements. */
-  style: ElementStyle;
+  style: StyleChoices;
   updateCamera: (update: (camera: Camera) => Camera) => void;
   setDraft: (draft: DoodleElement | null) => void;
   setPreview: (preview: Elements | null) => void;
@@ -70,10 +71,10 @@ type BoardState = {
   setTool: (toolId: ToolId) => void;
   select: (ids: Iterable<string>) => void;
   /** Restyles the selection or the text being edited, and sets the default for new elements. */
-  applyStyle: (change: Partial<ElementStyle>) => void;
+  applyStyle: (change: Partial<StyleChoices>) => void;
   editText: (element: TextElement) => void;
   /** Closes the editor and saves the text. Empty text is removed. */
-  finishTextEdit: (text: string, size: Size) => void;
+  finishTextEdit: (text: string) => void;
   deleteSelected: () => void;
   duplicateSelected: () => void;
   reorderSelected: (to: "front" | "back") => void;
@@ -127,10 +128,16 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
     const { elements, selectedIds, editingText, commitElements } = get();
     set((state) => ({ style: { ...state.style, ...change } }));
     if (editingText) set({ editingText: restyleElement(editingText, change) });
-    else commitElements(restyleElements(elements, selectedIds, change));
+    else {
+      const restyled = restyleElements(elements, selectedIds, change);
+      // A new font size changes how much room the text needs.
+      const refit = (element: DoodleElement, index: number) =>
+        element.type === "text" && element !== elements[index] ? fitText(element) : element;
+      commitElements(restyled === elements ? elements : restyled.map(refit));
+    }
   },
   editText: (editingText) => set({ editingText }),
-  finishTextEdit: (text, size) => {
+  finishTextEdit: (text) => {
     const { elements, editingText, commitElements } = get();
     // Closing the editor also blurs it, which asks to finish a second time.
     if (!editingText) return;
@@ -141,9 +148,9 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
     if (text.trim() === "") {
       if (original) commitElements(removeElements(elements, new Set([id])));
     } else if (!original) {
-      commitElements([...elements, { ...editingText, ...size, text }]);
+      commitElements([...elements, fitText({ ...editingText, text })]);
     } else if (original !== editingText || editingText.text !== text) {
-      commitElements(replaceElement(elements, { ...editingText, ...size, text }));
+      commitElements(replaceElement(elements, fitText({ ...editingText, text })));
     }
   },
   deleteSelected: () => {

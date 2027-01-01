@@ -1,6 +1,15 @@
 import { expect, test } from "@playwright/test";
+import { worldToScreen } from "../../src/core/camera";
 import { createBox, createIdentity, createLine, DEFAULT_STYLE } from "../../src/core/elements";
-import { drag, getElements, openBoard, pick, setElements } from "./helpers";
+import {
+  drag,
+  getCamera,
+  getElements,
+  openBoard,
+  pick,
+  setCamera,
+  setElements,
+} from "./helpers";
 
 const identity = createIdentity(DEFAULT_STYLE);
 const box = {
@@ -21,10 +30,11 @@ test("styles restyle the selection and become the default", async ({ page }) => 
   const style = {
     strokeColor: "#2b6cd4",
     fillColor: "#ffd24a",
+    fillStyle: "solid",
     strokeWidth: 7,
     opacity: 0.5,
   };
-  for (const option of ["Blue stroke", "Yellow fill", "Thick stroke", "50% opacity"]) {
+  for (const option of ["Blue stroke", "Yellow fill", "Solid fill", "Thick stroke", "50% opacity"]) {
     await pick(page, option);
     await expect(page.getByRole("button", { name: option, exact: true })).toHaveAttribute(
       "aria-pressed",
@@ -53,6 +63,7 @@ test("the panel offers only what applies, and marks nothing for mixed styles", a
   await expect(section("Fill")).toBeHidden();
   await page.keyboard.press("t");
   await expect(section("Width")).toBeHidden();
+  await expect(pressed("Font size")).toHaveText("28");
 
   await page.keyboard.press("v");
   await drag(page, { x: 380, y: 150 }, { x: 650, y: 550 });
@@ -61,11 +72,43 @@ test("the panel offers only what applies, and marks nothing for mixed styles", a
   await expect(pressed("Width")).toHaveCount(1);
 });
 
+test("solid fills cover the inside, and sketchy ones leave gaps", async ({ page }) => {
+  const plain = { ...box, fillColor: "#ffd24a" };
+  const gaps = (fillStyle: "solid" | "sketchy") =>
+    setElements(page, [{ ...plain, fillStyle }]).then(() =>
+      page.evaluate(async () => {
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const ctx = document.querySelector("canvas")!.getContext("2d")!;
+        // The middle of the rectangle, where only the fill is.
+        const { data } = ctx.getImageData(840, 440, 320, 160);
+        return data.filter((value, i) => i % 4 === 2 && value > 200).length;
+      }),
+    );
+  expect(await gaps("solid")).toBe(0);
+  expect(await gaps("sketchy")).toBeGreaterThan(1000);
+});
+
+test("zoom to fit brings back a lost drawing", async ({ page }) => {
+  const fit = page.getByRole("button", { name: "Zoom to fit" });
+  await expect(fit).toBeDisabled();
+  await setElements(page, [box, { ...line, x: 9000, y: -4000 }]);
+  await setCamera(page, { x: 50_000, y: 50_000, zoom: 3 });
+  await fit.click();
+  const camera = await getCamera(page);
+  for (const corner of [{ x: 400, y: 320 }, { x: 9200, y: -4000 }]) {
+    const { x, y } = worldToScreen(corner, camera);
+    expect(x).toBeGreaterThan(72);
+    expect(x).toBeLessThan(1280 - 72);
+    expect(y).toBeGreaterThan(72);
+    expect(y).toBeLessThan(720 - 72);
+  }
+});
+
 test("nothing overlaps or runs off screen on small phones", async ({ page }) => {
   await setElements(page, [{ ...box, x: 60 }]);
   await page.keyboard.press("v");
   await page.mouse.click(160, 202);
-  for (const width of [320, 360, 414, 559, 560, 599, 600, 740]) {
+  for (const width of [320, 360, 414, 559, 560, 699, 700, 740]) {
     await page.setViewportSize({ width, height: 568 });
     const bars = page.locator(
       ".toolbar, .selection-actions, .history-controls, .style-toggle, .menu-toggle, .zoom-controls",

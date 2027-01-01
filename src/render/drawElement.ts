@@ -47,6 +47,7 @@ function createPainter(element: DoodleElement, theme: Theme): Painter {
     stroke: strokeColor,
     strokeWidth: element.strokeWidth,
     fill: element.fillColor === null ? undefined : themeColor(element.fillColor, theme),
+    fillStyle: element.fillStyle === "solid" ? "solid" : "hachure",
     hachureGap: FILL_GAP,
     fillWeight: FILL_WEIGHT,
   };
@@ -74,18 +75,24 @@ function createPainter(element: DoodleElement, theme: Theme): Painter {
     case "text":
       return (ctx) => {
         ctx.fillStyle = strokeColor;
-        paintText(ctx, element.text, element.fontSize);
+        paintText(ctx, element);
       };
   }
 }
 
 /** Turns the sketch into native paths once, which are much faster to draw again. */
 function paintDrawables(drawables: Drawable[]): Painter {
-  const strokes = drawables
+  const paths = drawables
     .flatMap((drawable) => generator.toPaths(drawable))
-    .map(({ d, stroke, strokeWidth }) => ({ path: new Path2D(d), stroke, strokeWidth }));
+    .map(({ d, ...style }) => ({ path: new Path2D(d), ...style }));
   return (ctx) => {
-    for (const { path, stroke, strokeWidth } of strokes) {
+    for (const { path, stroke, strokeWidth, fill } of paths) {
+      // Solid fills are the only filled paths. Everything else is a stroke, pencil lines included.
+      if (fill && fill !== "none") {
+        ctx.fillStyle = fill;
+        ctx.fill(path);
+        continue;
+      }
       ctx.strokeStyle = stroke;
       ctx.lineWidth = strokeWidth;
       ctx.stroke(path);

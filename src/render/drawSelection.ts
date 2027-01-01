@@ -1,10 +1,18 @@
 import { worldToScreen } from "../core/camera";
 import { expandRect, type Rect } from "../core/geometry";
-import { getHandles, SELECTION_PADDING } from "../core/transform";
+import {
+  boundsOfElements,
+  getHandles,
+  getResizeHandles,
+  SELECTION_PADDING,
+  type Handle,
+} from "../core/transform";
 import type { Camera, DoodleElement } from "../core/types";
 
 const MARQUEE_OPACITY = 0.1;
 const HANDLE_SIZE = 9;
+/** Tighter than the box around the whole group, so the two stay apart. */
+const GROUP_MEMBER_PADDING = 3;
 
 export type SelectionScene = {
   selected: readonly DoodleElement[];
@@ -27,13 +35,25 @@ export function drawSelection(
     const isLine = element.type === "line" || element.type === "arrow";
     // One line is marked by its endpoint handles alone.
     if (!isSingle || !isLine) {
-      const { x, y, width, height } = expandRect(toScreenRect(element, camera), SELECTION_PADDING);
+      const padding = isSingle ? SELECTION_PADDING : GROUP_MEMBER_PADDING;
+      const { x, y, width, height } = expandRect(toScreenRect(element, camera), padding);
+      ctx.lineWidth = isSingle ? 1.5 : 1;
       ctx.strokeRect(x, y, width, height);
     }
-    if (isSingle) {
-      ctx.fillStyle = colors.background;
-      drawHandles(ctx, element, camera);
-    }
+  }
+
+  ctx.lineWidth = 1.5;
+  ctx.fillStyle = colors.background;
+  const [first] = selected;
+  if (first && isSingle) {
+    drawHandles(ctx, getHandles(first, camera.zoom), camera);
+  } else if (first && !marquee) {
+    const bounds = boundsOfElements(selected);
+    const { x, y, width, height } = expandRect(toScreenRect(bounds, camera), SELECTION_PADDING);
+    ctx.setLineDash([5, 4]);
+    ctx.strokeRect(x, y, width, height);
+    ctx.setLineDash([]);
+    drawHandles(ctx, getResizeHandles(bounds, camera.zoom), camera);
   }
 
   if (marquee) {
@@ -47,8 +67,12 @@ export function drawSelection(
   }
 }
 
-function drawHandles(ctx: CanvasRenderingContext2D, element: DoodleElement, camera: Camera): void {
-  for (const handle of getHandles(element, camera.zoom)) {
+function drawHandles(
+  ctx: CanvasRenderingContext2D,
+  handles: readonly Handle[],
+  camera: Camera,
+): void {
+  for (const handle of handles) {
     const { x, y } = worldToScreen(handle, camera);
     ctx.beginPath();
     if (handle.id === "start" || handle.id === "end") {

@@ -3,7 +3,7 @@ import { worldToScreen } from "../core/camera";
 import { TEXT_LINE_HEIGHT } from "../core/elements";
 import { themeColor } from "../core/theme";
 import type { TextElement } from "../core/types";
-import { measureText, TEXT_FONT_FAMILY } from "../render/textLayout";
+import { fitText, TEXT_FONT_FAMILY } from "../render/textLayout";
 import { useBoardStore } from "../store/store";
 
 export function TextEditor() {
@@ -27,9 +27,14 @@ function TextArea({ element }: { element: TextElement }) {
     textArea.setSelectionRange(textArea.value.length, textArea.value.length);
   }, []);
 
-  const finish = () => finishTextEdit(text, measureText(text, fontSize));
+  const finish = () => finishTextEdit(text);
   const position = worldToScreen(element, camera);
-  const size = measureText(text, fontSize);
+  const size = fitText({ ...element, text });
+  const isWrapped = element.wrapWidth !== undefined;
+  // A textarea cuts off whatever sticks out of it, such as the tail of a j.
+  const padding = fontSize / 2;
+  const left = position.x - padding * camera.zoom;
+  const top = position.y - padding * camera.zoom;
 
   return (
     <textarea
@@ -37,7 +42,7 @@ function TextArea({ element }: { element: TextElement }) {
       className="text-editor"
       aria-label="Text"
       rows={1}
-      wrap="off"
+      wrap={isWrapped ? "soft" : "off"}
       value={text}
       // The canvas can't draw tabs the way a textarea does.
       onChange={(event) => setText(event.target.value.replaceAll("\t", "    "))}
@@ -56,9 +61,12 @@ function TextArea({ element }: { element: TextElement }) {
       style={{
         // Laid out in world units and scaled as a whole, so lines and letters
         // fall in the same places at every zoom, just like on the canvas.
-        transform: `translate(${position.x}px, ${position.y}px) scale(${camera.zoom})`,
-        // Room for the caret at the end of the longest line.
-        width: size.width + fontSize / 2,
+        transform: `translate(${left}px, ${top}px) scale(${camera.zoom})`,
+        whiteSpace: isWrapped ? "pre-wrap" : "pre",
+        boxSizing: "content-box",
+        padding,
+        // Without wrapping, leaves room for the caret at the end of the longest line.
+        width: isWrapped ? size.width : size.width + fontSize / 2,
         height: size.height,
         fontFamily: TEXT_FONT_FAMILY,
         fontSize,
@@ -66,7 +74,7 @@ function TextArea({ element }: { element: TextElement }) {
         color: themeColor(element.strokeColor, theme),
         opacity: element.opacity,
         outlineWidth: 1 / camera.zoom,
-        outlineOffset: 4 / camera.zoom,
+        outlineOffset: 4 / camera.zoom - padding,
       }}
     />
   );

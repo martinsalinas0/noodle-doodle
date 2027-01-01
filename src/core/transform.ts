@@ -1,21 +1,25 @@
-import { createId, createLine, createPen, restyleElement, type ElementStyle } from "./elements";
+import { createId, createLine, createPen, restyleElement, type StyleChoices } from "./elements";
 import { boundsOf, type Rect } from "./geometry";
-import type { DoodleElement, Vec } from "./types";
+import type { DoodleElement, TextElement, Vec } from "./types";
 
 type Elements = readonly DoodleElement[];
 type Ids = ReadonlySet<string>;
 
 export type ResizeHandleId = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 export type EndpointHandleId = "start" | "end";
+/** Recalculates the size of a text box from its text, font size, and chosen dimensions. */
+export type FitText = (element: TextElement) => TextElement;
+
 export type Handle = Vec & { id: ResizeHandleId | EndpointHandleId };
 
 /** Gap between an element and its selection outline, in screen pixels. */
 export const SELECTION_PADDING = 8;
 /** Sides shorter than this many screen pixels have no room for a middle handle. */
 const MIN_SIDE_FOR_MIDDLE_HANDLE = 40;
+/** Less for text, where the side handles matter most and one line isn't very tall. */
+const MIN_SIDE_FOR_TEXT_HANDLE = 20;
 /** Resizing stops here instead of at zero, since a flattened element can't be stretched back. */
 const MIN_SIZE = 1;
-const MIN_FONT_SIZE = 4;
 
 /**
  * Like every edit here, returns the same array when nothing changes, so that a drag ending
@@ -38,7 +42,7 @@ export function replaceElement(elements: Elements, next: DoodleElement): Element
 export function restyleElements(
   elements: Elements,
   ids: Ids,
-  change: Partial<ElementStyle>,
+  change: Partial<StyleChoices>,
 ): Elements {
   const next = elements.map((element) =>
     ids.has(element.id) ? restyleElement(element, change) : element,
@@ -72,7 +76,7 @@ export function reorderElements(elements: Elements, ids: Ids, to: "front" | "bac
 
 /** The handles of a selected element, in world coordinates. */
 export function getHandles(element: DoodleElement, zoom: number): Handle[] {
-  const { type, x, y, width, height } = element;
+  const { type, x, y } = element;
   if (type === "line" || type === "arrow") {
     const [start, end] = element.points;
     return [
@@ -80,7 +84,19 @@ export function getHandles(element: DoodleElement, zoom: number): Handle[] {
       { id: "end", x: x + end.x, y: y + end.y },
     ];
   }
+  return getResizeHandles(
+    element,
+    zoom,
+    type === "text" ? MIN_SIDE_FOR_TEXT_HANDLE : MIN_SIDE_FOR_MIDDLE_HANDLE,
+  );
+}
 
+/** The handles around one element or a whole selection. */
+export function getResizeHandles(
+  { x, y, width, height }: Rect,
+  zoom: number,
+  minSideOnScreen = MIN_SIDE_FOR_MIDDLE_HANDLE,
+): Handle[] {
   const gap = SELECTION_PADDING / zoom;
   const left = x - gap;
   const right = x + width + gap;
@@ -99,10 +115,7 @@ export function getHandles(element: DoodleElement, zoom: number): Handle[] {
       { id: "sw", x: left, y: bottom },
     );
   }
-  // Text always keeps its proportions, so stretching one side makes no sense.
-  if (type === "text") return handles;
-
-  const minSide = MIN_SIDE_FOR_MIDDLE_HANDLE / zoom;
+  const minSide = minSideOnScreen / zoom;
   if (height > 0 && (width === 0 || width >= minSide)) {
     handles.push({ id: "n", x: middleX, y: top }, { id: "s", x: middleX, y: bottom });
   }
@@ -112,18 +125,86 @@ export function getHandles(element: DoodleElement, zoom: number): Handle[] {
   return handles;
 }
 
-/**
- * Drags a resize handle by `delta` while the opposite side stays put. Dragging past that side
- * mirrors the element, except that text stays readable. `keepRatio` applies to corner handles
- * only, and text always keeps its proportions.
- */
+/** The smallest rectangle around all of these elements. */
+export function boundsOfElements(elements: Elements): Rect {
+  return boundsOf(
+    elements.flatMap(({ x, y, width, height }) => [
+      { x, y },
+      { x: x + width, y: y + height },
+    ]),
+  );
+}
+
+/** Drags one of an element's resize handles by `delta`. */
 export function resizeElement(
   element: DoodleElement,
   handle: ResizeHandleId,
   delta: Vec,
   keepRatio: boolean,
+  fitText: FitText,
 ): DoodleElement {
-  const { x, y, width, height } = element;
+  if (element.type === "text") return resizeTextBox(element, handle, delta, fitText);
+  const scaling = getScaling(element, handle, delta, keepRatio);
+  return scaling ? scaleElement(element, scaling, fitText) : element;
+}
+
+/** Drags a handle of the box around several elements, stretching them all with it. */
+export function resizeElements(
+  elements: Elements,
+  ids: Ids,
+  handle: ResizeHandleId,
+  delta: Vec,
+  keepRatio: boolean,
+  fitText: FitText,
+): Elements {
+  const bounds = boundsOfElements(elements.filter(({ id }) => ids.has(id)));
+  const scaling = getScaling(bounds, handle, delta, keepRatio);
+  if (!scaling) return elements;
+  return elements.map((element) =>
+    ids.has(element.id) ? scaleElement(element, scaling, fitText) : element,
+  );
+}
+
+/**
+ * Changes the size of the box, never of the letters. The opposite side stays put. The box can't
+ * get narrower than about one letter, or too short for its text.
+ */
+function resizeTextBox(
+  element: TextElement,
+  handle: ResizeHandleId,
+  delta: Vec,
+  fitText: FitText,
+): TextElement {
+  const { x, y, width, height, fontSize } = element;
+  const growX = handle.includes("w") ? -delta.x : handle.includes("e") ? delta.x : 0;
+  const growY = handle.includes("n") ? -delta.y : handle.includes("s") ? delta.y : 0;
+  if (growX === 0 && growY === 0) return element;
+
+  const next = fitText({
+    ...element,
+    ...(growX !== 0 && { wrapWidth: Math.max(fontSize, width + growX) }),
+    ...(growY !== 0 && { minHeight: Math.max(0, height + growY) }),
+  });
+  return {
+    ...next,
+    x: handle.includes("w") ? x + width - next.width : x,
+    y: handle.includes("n") ? y + height - next.height : y,
+  };
+}
+
+/** A stretch away from a fixed point. Negative scales mirror. */
+type Scaling = { anchor: Vec; scaleX: number; scaleY: number };
+
+/**
+ * The stretch made by dragging a handle while the opposite side stays put, or null if it changes
+ * nothing. Dragging past that side mirrors. `keepRatio` applies to corner handles only.
+ */
+function getScaling(
+  { x, y, width, height }: Rect,
+  handle: ResizeHandleId,
+  delta: Vec,
+  keepRatio: boolean,
+): Scaling | null {
   const anchor = {
     x: handle.includes("w") ? x + width : x,
     y: handle.includes("n") ? y + height : y,
@@ -135,33 +216,53 @@ export function resizeElement(
   if (handle.includes("n")) scaleY = dragScale(height, -delta.y);
   if (handle.includes("s")) scaleY = dragScale(height, delta.y);
 
-  const isText = element.type === "text";
-  if ((keepRatio || isText) && handle.length === 2) {
-    const smallest = isText ? MIN_FONT_SIZE / element.fontSize : 0;
-    const scale = Math.max(Math.abs(scaleX), Math.abs(scaleY), smallest);
+  if (keepRatio && handle.length === 2) {
+    const scale = Math.max(Math.abs(scaleX), Math.abs(scaleY));
     scaleX = Math.sign(scaleX) * scale;
     scaleY = Math.sign(scaleY) * scale;
   }
+  return scaleX === 1 && scaleY === 1 ? null : { anchor, scaleX, scaleY };
+}
 
-  if (scaleX === 1 && scaleY === 1) return element;
-
+function scaleElement(
+  element: DoodleElement,
+  { anchor, scaleX, scaleY }: Scaling,
+  fitText: FitText,
+): DoodleElement {
+  const { x, y, width, height } = element;
   const place = (point: Vec): Vec => ({
     x: anchor.x + (point.x - anchor.x) * scaleX,
     y: anchor.y + (point.y - anchor.y) * scaleY,
   });
+  const placePoint = <P extends Vec>(point: P): P => ({
+    ...point,
+    ...place({ x: x + point.x, y: y + point.y }),
+  });
 
-  if (element.type === "pen") {
-    const points = element.points.map((point) => ({
-      ...point,
-      ...place({ x: x + point.x, y: y + point.y }),
-    }));
-    return createPen(element, points);
+  switch (element.type) {
+    case "pen":
+      return createPen(element, element.points.map(placePoint));
+    case "line":
+    case "arrow": {
+      const [start, end] = element.points;
+      return createLine(element.type, element, placePoint(start), placePoint(end));
+    }
+    case "text": {
+      // Keeps its letter size, and stays centered on the same spot, such as inside a shape.
+      const { wrapWidth, minHeight, fontSize } = element;
+      const next = fitText({
+        ...element,
+        ...(wrapWidth !== undefined && {
+          wrapWidth: Math.max(fontSize, wrapWidth * Math.abs(scaleX)),
+        }),
+        ...(minHeight !== undefined && { minHeight: minHeight * Math.abs(scaleY) }),
+      });
+      const center = place({ x: x + width / 2, y: y + height / 2 });
+      return { ...next, x: center.x - next.width / 2, y: center.y - next.height / 2 };
+    }
+    default:
+      return { ...element, ...boundsOf([place({ x, y }), place({ x: x + width, y: y + height })]) };
   }
-  const bounds: Rect = boundsOf([place({ x, y }), place({ x: x + width, y: y + height })]);
-  if (element.type === "text") {
-    return { ...element, ...bounds, fontSize: element.fontSize * Math.abs(scaleX) };
-  }
-  return { ...element, ...bounds };
 }
 
 /** How much a side is scaled when one end moves outward by `growth`. Negative once flipped. */

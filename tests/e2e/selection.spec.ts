@@ -133,6 +133,18 @@ test("resizing follows the handle and flips past the opposite edge", async ({ pa
   expect("points" in flipped && flipped.points[0]!.x).toBeCloseTo(200, 3);
 });
 
+test("several elements resize together", async ({ page }) => {
+  await setElements(page, [hollow, arrow, under]);
+  await page.mouse.click(300, 202);
+  await page.keyboard.down("Shift");
+  await page.mouse.click(300, 500);
+  await page.keyboard.up("Shift");
+  await drag(page, { x: 408, y: 558 }, { x: 508, y: 708 });
+  expectBounds(await byId(page, "hollow"), 200, 200, 300, 120 * (500 / 350));
+  expectBounds(await byId(page, "arrow"), 200, 200 + 250 * (500 / 350), 300, 100 * (500 / 350));
+  expect(await byId(page, "under")).toEqual(under);
+});
+
 test("lines have endpoint handles that can cross over", async ({ page }) => {
   await page.mouse.click(300, 500);
   await drag(page, { x: 400, y: 550 }, { x: 150, y: 400 });

@@ -30,4 +30,6 @@ export const STROKE_WIDTHS = [
   { name: "Thick", value: 7 },
 ] as const;
 
+export const FONT_SIZES = [16, 20, 28, 40, 56, 80] as const;
+
 export const OPACITIES = [0.25, 0.5, 0.75, 1] as const;

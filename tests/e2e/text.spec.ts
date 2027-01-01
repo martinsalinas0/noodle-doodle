@@ -7,6 +7,7 @@ import {
 } from "../../src/core/elements";
 import type { TextElement } from "../../src/core/types";
 import {
+  drag,
   expectClose,
   getCamera,
   getEditingText,
@@ -28,11 +29,14 @@ const saved: TextElement = {
   width: 60,
 };
 
-/** Dark pixels in a screenshot of the area the text is in, in screen pixels. */
-async function readInk(page: Page) {
+/**
+ * Dark pixels in a screenshot of the area the text is in, in screen pixels. `lineEnds` is how far
+ * each line reaches, for lines of `lineHeight` starting 20 pixels into the area.
+ */
+async function readInk(page: Page, lineHeight = Infinity) {
   const clip = { x: 340, y: 200, width: 900, height: 420 };
   const image = (await page.screenshot({ clip, scale: "device" })).toString("base64");
-  return page.evaluate(async (data) => {
+  return page.evaluate(async ({ data, lineHeight }) => {
     const picture = new Image();
     picture.src = `data:image/png;base64,${data}`;
     await picture.decode();
@@ -43,6 +47,7 @@ async function readInk(page: Page) {
     ctx.drawImage(picture, 0, 0);
     const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
     const ink = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity, count: 0 };
+    const lineEnds: number[] = [];
     for (let i = 0; i < pixels.length; i += 4) {
       if (pixels[i]! > 110) continue;
       const x = ((i / 4) % canvas.width) / 2;
@@ -52,9 +57,11 @@ async function readInk(page: Page) {
       ink.top = Math.min(ink.top, y);
       ink.bottom = Math.max(ink.bottom, y);
       ink.count++;
+      const line = Math.max(0, Math.floor((y - 20) / lineHeight));
+      lineEnds[line] = Math.max(lineEnds[line] ?? 0, x);
     }
-    return ink;
-  }, image);
+    return { ...ink, lineEnds: Array.from(lineEnds, (end) => end ?? 0) };
+  }, { data: image, lineHeight });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -86,6 +93,107 @@ for (const zoom of [0.5, 1, 1.7, 3, 5]) {
     expect(Math.abs(reopened.top - editing.top)).toBeLessThanOrEqual(0.5);
   });
 }
+
+for (const zoom of [0.5, 1, 1.7, 3]) {
+  test(`wrapped text breaks in the same places when saved at ${zoom * 100}% zoom`, async ({
+    page,
+  }) => {
+    const origin = { x: 360 / zoom, y: 220 / zoom };
+    await setCamera(page, { x: 0, y: 0, zoom });
+    const boxed: TextElement = {
+      ...saved,
+      ...origin,
+      // Ordinary words, a hyphen, double spaces, an overlong word, an empty line, and an emoji.
+      text: "a well-known  fox\njumpsoverthelazydog\n\nok 🍜 yes",
+      wrapWidth: 97.3,
+      width: 97.3,
+      height: 10 * 39.2,
+    };
+    await setElements(page, [boxed]);
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    const lineHeight = 28 * TEXT_LINE_HEIGHT * zoom;
+    const rendered = await readInk(page, lineHeight);
+    await page.mouse.click(360 + 10 * zoom, 220 + 10 * zoom);
+    await expect(editor(page)).toBeFocused();
+    const editing = await readInk(page, lineHeight);
+    expect(rendered.count).toBeGreaterThan(50);
+    for (const side of ["left", "top", "right", "bottom"] as const) {
+      expect(Math.abs(editing[side] - rendered[side]), side).toBeLessThanOrEqual(1);
+    }
+    expect(rendered.lineEnds.length).toBeGreaterThan(3);
+    expect(editing.lineEnds.length).toBe(rendered.lineEnds.length);
+    rendered.lineEnds.forEach((end, line) =>
+      expect(Math.abs(editing.lineEnds[line]! - end), `line ${line}`).toBeLessThanOrEqual(1),
+    );
+  });
+}
+
+test("dragging a text box changes its size, never the letters", async ({ page }) => {
+  await page.mouse.click(SPOT.x, SPOT.y);
+  await page.keyboard.type("some words that wrap");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("v");
+  await page.mouse.click(SPOT.x + 10, SPOT.y);
+  const [before] = await texts(page);
+  const line = 28 * TEXT_LINE_HEIGHT;
+  const right = () => texts(page).then(([t]) => ({ x: t!.x + t!.width + 8, y: t!.y + t!.height / 2 }));
+
+  // Narrower: wraps and gets taller.
+  const from = await right();
+  await drag(page, from, { x: from.x - before!.width / 2, y: from.y });
+  const [narrow] = await texts(page);
+  expect(narrow!.width).toBeCloseTo(before!.width / 2, -1);
+  expect(narrow!.height).toBeGreaterThanOrEqual(line * 2 - 0.1);
+  expect(narrow!.fontSize).toBe(28);
+
+  // Wider than the text: back to one line, in a wide box.
+  const again = await right();
+  await drag(page, again, { x: again.x + 400, y: again.y });
+  const [wide] = await texts(page);
+  expect(wide!.width).toBeGreaterThan(before!.width);
+  expect(wide!.height).toBeCloseTo(line, 1);
+
+  // Taller, then back up as far as the text allows.
+  const middle = wide!.x + wide!.width / 2;
+  const bottom = wide!.y + wide!.height + 8;
+  await drag(page, { x: middle, y: bottom }, { x: middle, y: bottom + 100 });
+  expect((await texts(page))[0]!.height).toBeCloseTo(line + 100, 1);
+  await drag(page, { x: middle, y: bottom + 100 }, { x: middle, y: bottom - 300 });
+  const [short] = await texts(page);
+  expect(short).toMatchObject({ y: wide!.y, fontSize: 28 });
+  expect(short!.height).toBeCloseTo(line, 1);
+});
+
+test("double-clicking a text box handle opens the text", async ({ page }) => {
+  await setElements(page, [{ ...saved, height: 39.2 }]);
+  await page.keyboard.press("v");
+  await page.mouse.dblclick(saved.x + 1, saved.y + 20);
+  await expect(editor(page)).toHaveValue("hello");
+});
+
+test("the font size can be chosen before, during, and after typing", async ({ page }) => {
+  const size = (value: number) => page.getByRole("button", { name: `Font size ${value}` }).click();
+  await size(40);
+  await page.mouse.click(SPOT.x, SPOT.y);
+  await page.keyboard.type("big");
+  await expect(editor(page)).toHaveCSS("font-size", "40px");
+  await size(56);
+  await expect(editor(page)).toBeFocused();
+  await page.keyboard.type("ger");
+  await page.keyboard.press("Escape");
+  const [typed] = await texts(page);
+  expect(typed).toMatchObject({ text: "bigger", fontSize: 56 });
+
+  await page.keyboard.press("v");
+  await page.mouse.click(SPOT.x + 20, SPOT.y + 10);
+  await size(28);
+  const [after] = await texts(page);
+  expect(after!.fontSize).toBe(28);
+  expect(after!.width).toBeCloseTo(typed!.width / 2, 0);
+  expect(after!.height).toBeCloseTo(typed!.height / 2, 1);
+});
 
 test("typing never triggers shortcuts", async ({ page }) => {
   await page.mouse.click(SPOT.x, SPOT.y);

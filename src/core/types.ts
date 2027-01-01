@@ -5,6 +5,8 @@ export type Vec = { x: number; y: number };
 
 export type Size = { width: number; height: number };
 
+export type FillStyle = "sketchy" | "solid";
+
 export type BaseElement = {
   id: string;
   x: number;
@@ -13,6 +15,8 @@ export type BaseElement = {
   height: number;
   strokeColor: string;
   fillColor: string | null;
+  /** Pencil lines or one flat color. */
+  fillStyle: FillStyle;
   strokeWidth: number;
   opacity: number;
   /** Must be nonzero: roughjs treats a seed of 0 as "random every time". */
@@ -27,7 +31,15 @@ export type DoodleElement =
   | (BaseElement & { type: "rectangle" | "ellipse" })
   | (BaseElement & { type: "line" | "arrow"; points: [Point, Point] })
   | (BaseElement & { type: "pen"; points: Point[] })
-  | (BaseElement & { type: "text"; text: string; fontSize: number });
+  | (BaseElement & {
+      type: "text";
+      text: string;
+      fontSize: number;
+      /** Set once the box is resized sideways. Until then, it is as wide as the text. */
+      wrapWidth?: number;
+      /** Set once the box is resized up or down. It still grows to fit longer text. */
+      minHeight?: number;
+    });
 
 export type TextElement = Extract<DoodleElement, { type: "text" }>;
 

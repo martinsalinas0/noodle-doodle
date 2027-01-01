@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { hasFill, hasStrokeWidth, type ElementStyle } from "../core/elements";
-import { FILL_COLORS, OPACITIES, STROKE_COLORS, STROKE_WIDTHS } from "../core/palette";
+import { appliesTo, hasFill, type StyleChoices } from "../core/elements";
+import { FILL_COLORS, FONT_SIZES, OPACITIES, STROKE_COLORS, STROKE_WIDTHS } from "../core/palette";
 import { themeColor } from "../core/theme";
 import type { DoodleElement } from "../core/types";
 import { useBoardStore } from "../store/store";
@@ -23,11 +23,19 @@ export function StylePanel() {
 
   const types: DoodleElement["type"][] =
     targets.length > 0 ? targets.map(({ type }) => type) : toolId === "select" ? [] : [toolId];
-  const styles: ElementStyle[] = targets.length > 0 ? targets : [defaults];
+  /** What the targets that have this kind of style use now. */
+  const valuesOf = <K extends keyof StyleChoices>(key: K): StyleChoices[K][] =>
+    targets.length === 0
+      ? [defaults[key]]
+      : targets
+          .filter(({ type }) => appliesTo(key, type))
+          .map((target) => (target as unknown as StyleChoices)[key]);
+  const isFilled = types.some(hasFill) && valuesOf("fillColor").some((color) => color !== null);
+  const [firstColor] = valuesOf("strokeColor");
 
-  const option = <K extends keyof ElementStyle>(
+  const option = <K extends keyof StyleChoices>(
     key: K,
-    value: ElementStyle[K],
+    value: StyleChoices[K],
     label: string,
     children: ReactNode,
   ) => (
@@ -38,7 +46,7 @@ export function StylePanel() {
       aria-label={label}
       title={label}
       // With a mixed selection, no option is marked.
-      aria-pressed={styles.every((style) => style[key] === value)}
+      aria-pressed={valuesOf(key).every((current) => current === value)}
       onClick={() => applyStyle({ [key]: value })}
     >
       {children}
@@ -53,7 +61,7 @@ export function StylePanel() {
     <div className="style-controls" onMouseDown={(event) => event.preventDefault()}>
       <div className="style-toggle">
         <IconButton label="Style" pressed={isOpen} onClick={() => setIsOpen(!isOpen)}>
-          <circle cx="12" cy="12" r="7" fill={styles[0] && themeColor(styles[0].strokeColor, theme)} />
+          <circle cx="12" cy="12" r="7" fill={firstColor && themeColor(firstColor, theme)} />
         </IconButton>
       </div>
       <div className="style-panel" data-open={isOpen} role="group" aria-label="Style options">
@@ -70,7 +78,18 @@ export function StylePanel() {
             )}
           </Section>
         )}
-        {types.some(hasStrokeWidth) && (
+        {isFilled && (
+          <Section title="Fill style">
+            {option("fillStyle", "sketchy", "Sketchy fill", "Sketchy")}
+            {option("fillStyle", "solid", "Solid fill", "Solid")}
+          </Section>
+        )}
+        {types.some((type) => appliesTo("fontSize", type)) && (
+          <Section title="Font size">
+            {FONT_SIZES.map((size) => option("fontSize", size, `Font size ${size}`, size))}
+          </Section>
+        )}
+        {types.some((type) => appliesTo("strokeWidth", type)) && (
           <Section title="Width">
             {STROKE_WIDTHS.map(({ name, value }) =>
               option(
