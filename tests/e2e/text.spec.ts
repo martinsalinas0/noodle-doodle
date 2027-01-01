@@ -191,7 +191,9 @@ test("the font size can be chosen before, during, and after typing", async ({ pa
   await size(28);
   const [after] = await texts(page);
   expect(after!.fontSize).toBe(28);
-  expect(after!.width).toBeCloseTo(typed!.width / 2, 0);
+  // Linux rounds the width of each letter to a whole pixel.
+  const rounding = typed!.text.length / 2;
+  expect(Math.abs(after!.width - typed!.width / 2)).toBeLessThanOrEqual(rounding);
   expect(after!.height).toBeCloseTo(typed!.height / 2, 1);
 });
 
