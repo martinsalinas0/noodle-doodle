@@ -61,6 +61,33 @@ test("the panel offers only what applies, and marks nothing for mixed styles", a
   await expect(pressed("Width")).toHaveCount(1);
 });
 
+test("nothing overlaps or runs off screen on small phones", async ({ page }) => {
+  await setElements(page, [{ ...box, x: 60 }]);
+  await page.keyboard.press("v");
+  await page.mouse.click(160, 202);
+  for (const width of [320, 360, 414, 559, 560, 599, 600, 740]) {
+    await page.setViewportSize({ width, height: 568 });
+    const bars = page.locator(
+      ".toolbar, .selection-actions, .history-controls, .style-toggle, .menu-toggle, .zoom-controls",
+    );
+    const boxes = (await bars.filter({ visible: true }).all()).map((bar) => bar.boundingBox());
+    const rects = (await Promise.all(boxes)).map((rect) => rect!);
+    expect(rects.length).toBeGreaterThanOrEqual(4);
+    for (const [i, a] of rects.entries()) {
+      expect(a.x, `${width}px`).toBeGreaterThanOrEqual(0);
+      expect(a.x + a.width, `${width}px`).toBeLessThanOrEqual(width);
+      for (const b of rects.slice(i + 1)) {
+        const apart =
+          a.x + a.width <= b.x ||
+          b.x + b.width <= a.x ||
+          a.y + a.height <= b.y ||
+          b.y + b.height <= a.y;
+        expect(apart, `overlap at ${width}px`).toBe(true);
+      }
+    }
+  }
+});
+
 test("on a phone the panel opens from a button and stays on screen", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   const panel = page.getByRole("group", { name: "Style options" });
@@ -73,4 +100,13 @@ test("on a phone the panel opens from a button and stays on screen", async ({ pa
   await expect(panel).toBeHidden();
   await drag(page, { x: 80, y: 150 }, { x: 250, y: 300 });
   expect(await getElements(page)).toMatchObject([{ fillColor: "#8fd694" }]);
+});
+
+test("the menu fits on a phone held sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 340 });
+  await page.getByRole("button", { name: "Board menu" }).click();
+  const menu = page.getByRole("group", { name: "Board menu options" });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await menu.getByRole("button", { name: "Keyboard shortcuts" }).click();
+  await expect(page.getByRole("dialog")).toBeInViewport({ ratio: 1 });
 });

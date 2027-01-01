@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import type { Camera, DoodleElement, Vec } from "../../src/core/types";
 
 export async function openBoard(page: Page): Promise<void> {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByLabel("Drawing board")).toHaveAttribute("width", /\d{4}/);
 }
 

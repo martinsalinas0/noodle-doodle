@@ -6,6 +6,7 @@ import {
   constrainToSquare,
   distanceToPath,
   rectContains,
+  rectsOverlap,
 } from "./geometry";
 
 const start = { x: 100, y: 100 };
@@ -85,6 +86,19 @@ describe("arrowHead", () => {
     expect(left.x).toBeCloseTo(right.x);
     expect(left.y).toBeCloseTo(-right.y);
     expect(arrowHead({ x: 0, y: 0 }, { x: 10, y: 0 })[0].x).toBeGreaterThan(5);
+  });
+});
+
+describe("rectsOverlap", () => {
+  const view = { x: 0, y: 0, width: 10, height: 10 };
+  it.each([
+    [{ x: 8, y: 8, width: 5, height: 5 }, true],
+    [{ x: -5, y: 4, width: 50, height: 0 }, true],
+    [{ x: 11, y: 0, width: 5, height: 5 }, false],
+    [{ x: 0, y: -6, width: 5, height: 5 }, false],
+  ])("compares with %j", (rect, expected) => {
+    expect(rectsOverlap(view, rect)).toBe(expected);
+    expect(rectsOverlap(rect, view)).toBe(expected);
   });
 });
 

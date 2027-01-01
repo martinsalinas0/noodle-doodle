@@ -2,17 +2,22 @@ import { useEffect, useRef, useState } from "react";
 import { fitCamera } from "../core/camera";
 import { exportBounds } from "../core/export";
 import { parseBoard, serializeBoard } from "../core/serialize";
+import { THEME_CHOICES } from "../core/theme";
 import { exportPng } from "../render/exportPng";
 import { useBoardStore } from "../store/store";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { HelpDialog } from "./HelpDialog";
 import { IconButton } from "./IconButton";
 
 const FILE_NAME = "noodle-doodle";
 
 export function BoardMenu() {
   const isEmpty = useBoardStore((state) => state.elements.length === 0);
+  const themeChoice = useBoardStore((state) => state.themeChoice);
+  const setThemeChoice = useBoardStore((state) => state.setThemeChoice);
   const [isOpen, setIsOpen] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [transparent, setTransparent] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -96,6 +101,27 @@ export function BoardMenu() {
           >
             Clear board…
           </button>
+          <hr />
+          <div className="theme-choices" role="group" aria-label="Theme">
+            {THEME_CHOICES.map(({ value, label }) => (
+              <button
+                key={value}
+                type="button"
+                className="style-option"
+                aria-pressed={value === themeChoice}
+                onClick={() => setThemeChoice(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="text-button"
+            onClick={choose(() => setIsHelpOpen(true))}
+          >
+            Keyboard shortcuts
+          </button>
         </div>
       )}
 
@@ -113,6 +139,7 @@ export function BoardMenu() {
         }}
       />
 
+      {isHelpOpen && <HelpDialog onClose={() => setIsHelpOpen(false)} />}
       {isConfirming && (
         <ConfirmDialog
           title="Clear the board?"

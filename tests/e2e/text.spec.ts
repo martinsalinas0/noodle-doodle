@@ -166,7 +166,7 @@ test("the board still pans and zooms with the pointer over the editor", async ({
 });
 
 test("typing past the edge of the window doesn't shift the page", async ({ page }) => {
-  await page.mouse.click(1200, 700);
+  await page.mouse.click(1200, 620);
   await page.keyboard.type("a fairly long line of text\nand\nsome\nmore");
   const canvas = (await page.getByLabel("Drawing board").boundingBox())!;
   expectClose(canvas, { x: 0, y: 0 });

@@ -3,6 +3,7 @@ import rough from "roughjs";
 import type { Drawable, Options } from "roughjs/bin/core";
 import { PEN_WIDTH_SCALE } from "../core/elements";
 import { arrowHead } from "../core/geometry";
+import { themeColor, type Theme } from "../core/theme";
 import type { DoodleElement, Point } from "../core/types";
 import { paintText } from "./textLayout";
 
@@ -14,15 +15,22 @@ const FILL_WEIGHT = 3;
 
 const generator = rough.generator();
 
-/** Elements are never mutated, so the same object always looks the same. */
-const painters = new WeakMap<DoodleElement, Painter>();
+/** Elements are never mutated, so the same object always looks the same within a theme. */
+const painters: Record<Theme, WeakMap<DoodleElement, Painter>> = {
+  light: new WeakMap(),
+  dark: new WeakMap(),
+};
 
 /** Draws one element. The context must already be in world coordinates. */
-export function drawElement(ctx: CanvasRenderingContext2D, element: DoodleElement): void {
-  let paint = painters.get(element);
+export function drawElement(
+  ctx: CanvasRenderingContext2D,
+  element: DoodleElement,
+  theme: Theme,
+): void {
+  let paint = painters[theme].get(element);
   if (!paint) {
-    paint = createPainter(element);
-    painters.set(element, paint);
+    paint = createPainter(element, theme);
+    painters[theme].set(element, paint);
   }
   ctx.save();
   ctx.translate(element.x, element.y);
@@ -32,13 +40,14 @@ export function drawElement(ctx: CanvasRenderingContext2D, element: DoodleElemen
 }
 
 /** Builds shapes around (0, 0), so moving an element can't change how its sketch looks. */
-function createPainter(element: DoodleElement): Painter {
+function createPainter(element: DoodleElement, theme: Theme): Painter {
   const { width, height } = element;
+  const strokeColor = themeColor(element.strokeColor, theme);
   const options: Options = {
     seed: element.seed,
-    stroke: element.strokeColor,
+    stroke: strokeColor,
     strokeWidth: element.strokeWidth,
-    fill: element.fillColor ?? undefined,
+    fill: element.fillColor === null ? undefined : themeColor(element.fillColor, theme),
     hachureGap: FILL_GAP,
     fillWeight: FILL_WEIGHT,
   };
@@ -62,19 +71,26 @@ function createPainter(element: DoodleElement): Painter {
       return paintDrawables(drawables);
     }
     case "pen":
-      return paintPen(element.points, element.strokeColor, element.strokeWidth);
+      return paintPen(element.points, strokeColor, element.strokeWidth);
     case "text":
       return (ctx) => {
-        ctx.fillStyle = element.strokeColor;
+        ctx.fillStyle = strokeColor;
         paintText(ctx, element.text, element.fontSize);
       };
   }
 }
 
+/** Turns the sketch into native paths once, which are much faster to draw again. */
 function paintDrawables(drawables: Drawable[]): Painter {
+  const strokes = drawables
+    .flatMap((drawable) => generator.toPaths(drawable))
+    .map(({ d, stroke, strokeWidth }) => ({ path: new Path2D(d), stroke, strokeWidth }));
   return (ctx) => {
-    const canvas = rough.canvas(ctx.canvas);
-    for (const drawable of drawables) canvas.draw(drawable);
+    for (const { path, stroke, strokeWidth } of strokes) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = strokeWidth;
+      ctx.stroke(path);
+    }
   };
 }
 

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { hasFill, hasStrokeWidth, type ElementStyle } from "../core/elements";
 import { FILL_COLORS, OPACITIES, STROKE_COLORS, STROKE_WIDTHS } from "../core/palette";
+import { themeColor } from "../core/theme";
 import type { DoodleElement } from "../core/types";
 import { useBoardStore } from "../store/store";
 import { IconButton } from "./IconButton";
@@ -12,6 +13,7 @@ export function StylePanel() {
   const selectedIds = useBoardStore((state) => state.selectedIds);
   const editingText = useBoardStore((state) => state.editingText);
   const defaults = useBoardStore((state) => state.style);
+  const theme = useBoardStore((state) => state.theme);
   const applyStyle = useBoardStore((state) => state.applyStyle);
   // Only matters on small screens, where the panel would cover the board.
   const [isOpen, setIsOpen] = useState(false);
@@ -42,14 +44,16 @@ export function StylePanel() {
       {children}
     </button>
   );
-  const swatch = (color: string) => <span className="swatch" style={{ background: color }} />;
+  const swatch = (color: string) => (
+    <span className="swatch" style={{ background: themeColor(color, theme) }} />
+  );
 
   return (
     // Keeps focus where it is, so choosing a color doesn't end a text edit.
     <div className="style-controls" onMouseDown={(event) => event.preventDefault()}>
       <div className="style-toggle">
         <IconButton label="Style" pressed={isOpen} onClick={() => setIsOpen(!isOpen)}>
-          <circle cx="12" cy="12" r="7" fill={styles[0]?.strokeColor} />
+          <circle cx="12" cy="12" r="7" fill={styles[0] && themeColor(styles[0].strokeColor, theme)} />
         </IconButton>
       </div>
       <div className="style-panel" data-open={isOpen} role="group" aria-label="Style options">

@@ -3,7 +3,6 @@ import type { Camera, Size } from "../core/types";
 const BASE_SPACING = 20;
 const MIN_SCREEN_SPACING = 14;
 const DOT_SIZE = 1.5;
-const DOT_COLOR = "#c9c5bd";
 
 /** World distance between dots. Doubles as you zoom out so dots never crowd together. */
 function gridSpacing(zoom: number): number {
@@ -18,6 +17,7 @@ export function drawGrid(
   camera: Camera,
   size: Size,
   dpr: number,
+  color: string,
 ): void {
   const spacing = gridSpacing(camera.zoom);
   const scale = camera.zoom * dpr;
@@ -25,7 +25,7 @@ export function drawGrid(
   const right = camera.x + size.width / camera.zoom;
   const bottom = camera.y + size.height / camera.zoom;
 
-  ctx.fillStyle = DOT_COLOR;
+  ctx.fillStyle = color;
   for (let row = Math.floor(camera.y / spacing); row * spacing <= bottom; row++) {
     const y = Math.round((row * spacing - camera.y) * scale - dot / 2);
     for (let col = Math.floor(camera.x / spacing); col * spacing <= right; col++) {

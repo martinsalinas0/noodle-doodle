@@ -5,6 +5,7 @@ import { Notice } from "./components/Notice";
 import { SelectionActions } from "./components/SelectionActions";
 import { StylePanel } from "./components/StylePanel";
 import { Toolbar } from "./components/Toolbar";
+import { ZoomControls } from "./components/ZoomControls";
 import { useShortcuts } from "./components/useShortcuts";
 
 export function App() {
@@ -16,6 +17,7 @@ export function App() {
       <StylePanel />
       <SelectionActions />
       <HistoryControls />
+      <ZoomControls />
       <BoardMenu />
       <Notice />
     </>

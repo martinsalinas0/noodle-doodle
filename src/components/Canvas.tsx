@@ -20,11 +20,12 @@ export function Canvas() {
 
     const loop = createFrameLoop(() => {
       const state = useBoardStore.getState();
-      const { camera, draft, marquee, selectedIds, editingText } = state;
+      const { camera, draft, marquee, selectedIds, editingText, theme } = state;
       // The editor shows this text instead.
       const elements = (state.preview ?? state.elements).filter(({ id }) => id !== editingText?.id);
       renderScene(ctx, {
         camera,
+        theme,
         elements,
         draft,
         selected: elements.filter(({ id }) => selectedIds.has(id)),

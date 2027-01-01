@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { Dialog } from "./Dialog";
 
 type ConfirmDialogProps = {
   title: string;
@@ -8,31 +8,13 @@ type ConfirmDialogProps = {
   onClose: () => void;
 };
 
-/** Open for as long as it is rendered. Closing it in any way other than confirming cancels. */
+/** Closing it in any way other than confirming cancels. */
 export function ConfirmDialog(props: ConfirmDialogProps) {
   const { title, message, confirmLabel, onConfirm, onClose } = props;
-  const ref = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
-
   return (
-    <dialog
-      ref={ref}
-      className="confirm-dialog"
-      aria-labelledby="confirm-title"
-      aria-describedby="confirm-message"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-    >
-      <h2 id="confirm-title">{title}</h2>
-      <p id="confirm-message">{message}</p>
-      <div>
+    <Dialog title={title} onClose={onClose}>
+      <p>{message}</p>
+      <div className="dialog-buttons">
         <button type="button" className="text-button" autoFocus onClick={onClose}>
           Cancel
         </button>
@@ -47,6 +29,6 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
           {confirmLabel}
         </button>
       </div>
-    </dialog>
+    </Dialog>
   );
 }

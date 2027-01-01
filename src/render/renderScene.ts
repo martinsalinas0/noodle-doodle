@@ -1,14 +1,16 @@
+import { visualBounds } from "../core/export";
+import { rectsOverlap, type Rect } from "../core/geometry";
+import { BOARD_COLORS, type Theme } from "../core/theme";
 import type { Camera, DoodleElement, Size } from "../core/types";
 import { drawElement } from "./drawElement";
 import { drawSelection, type SelectionScene } from "./drawSelection";
 import { drawGrid } from "./drawGrid";
 
-export const BACKGROUND = "#fdfcf9";
-
 export type Scene = {
   camera: Camera;
   size: Size;
   dpr: number;
+  theme: Theme;
   elements: readonly DoodleElement[];
   draft: DoodleElement | null;
 } & SelectionScene;
@@ -22,18 +24,27 @@ function fitCanvas(canvas: HTMLCanvasElement, size: Size, dpr: number): void {
 }
 
 export function renderScene(ctx: CanvasRenderingContext2D, scene: Scene): void {
-  const { camera, size, dpr, elements, draft } = scene;
+  const { camera, size, dpr, theme, elements, draft } = scene;
+  const colors = BOARD_COLORS[theme];
   fitCanvas(ctx.canvas, size, dpr);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = BACKGROUND;
+  ctx.fillStyle = colors.background;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  drawGrid(ctx, camera, size, dpr);
+  drawGrid(ctx, camera, size, dpr, colors.dots);
 
   const scale = camera.zoom * dpr;
   ctx.setTransform(scale, 0, 0, scale, -camera.x * scale, -camera.y * scale);
-  for (const element of elements) drawElement(ctx, element);
-  if (draft) drawElement(ctx, draft);
+  const view: Rect = {
+    x: camera.x,
+    y: camera.y,
+    width: size.width / camera.zoom,
+    height: size.height / camera.zoom,
+  };
+  for (const element of elements) {
+    if (rectsOverlap(view, visualBounds(element))) drawElement(ctx, element, theme);
+  }
+  if (draft) drawElement(ctx, draft, theme);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawSelection(ctx, scene, camera);
+  drawSelection(ctx, scene, camera, colors);
 }

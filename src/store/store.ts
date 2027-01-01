@@ -17,6 +17,7 @@ import {
   replaceElement,
   restyleElements,
 } from "../core/transform";
+import type { Theme, ThemeChoice } from "../core/theme";
 import type { Camera, DoodleElement, Size, TextElement } from "../core/types";
 import type { ToolId } from "../tools/types";
 
@@ -45,6 +46,9 @@ type BoardState = {
   saveFailed: boolean;
   /** A message that stays up until it is dismissed. */
   notice: string | null;
+  themeChoice: ThemeChoice;
+  /** The theme in use, after following the device if the choice is "auto". */
+  theme: Theme;
   toolId: ToolId;
   /** Applied to new elements. */
   style: ElementStyle;
@@ -62,6 +66,7 @@ type BoardState = {
   undo: () => void;
   redo: () => void;
   setNotice: (notice: string | null) => void;
+  setThemeChoice: (themeChoice: ThemeChoice) => void;
   setTool: (toolId: ToolId) => void;
   select: (ids: Iterable<string>) => void;
   /** Restyles the selection or the text being edited, and sets the default for new elements. */
@@ -85,6 +90,8 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
   editingText: null,
   saveFailed: false,
   notice: null,
+  themeChoice: "auto",
+  theme: "light",
   toolId: "pen",
   style: DEFAULT_STYLE,
   updateCamera: (update) => set((state) => ({ camera: update(state.camera) })),
@@ -106,6 +113,7 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
   undo: () => set((state) => stepThroughHistory(state, undoHistory)),
   redo: () => set((state) => stepThroughHistory(state, redoHistory)),
   setNotice: (notice) => set({ notice }),
+  setThemeChoice: (themeChoice) => set({ themeChoice }),
   setTool: (toolId) =>
     set((state) => ({
       toolId,

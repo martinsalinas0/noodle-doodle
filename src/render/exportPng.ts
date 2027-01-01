@@ -1,13 +1,16 @@
 import { exportBounds, exportSize } from "../core/export";
+import { BOARD_COLORS } from "../core/theme";
 import type { DoodleElement } from "../core/types";
 import { drawElement } from "./drawElement";
-import { BACKGROUND } from "./renderScene";
 import { textFont } from "./textLayout";
 
 /** Most browsers manage the first. Older phones only the second, and fail without an error. */
 const PIXEL_LIMITS = [8192 * 8192, 4096 * 4096];
 
-/** A picture of the whole board, whatever part of it is on screen. Null if it can't be made. */
+/**
+ * A picture of the whole board, whatever part of it is on screen, always in the light theme.
+ * Null if it can't be made.
+ */
 export async function exportPng(
   elements: readonly DoodleElement[],
   { transparent }: { transparent: boolean },
@@ -22,11 +25,11 @@ export async function exportPng(
     if (!ctx) continue;
 
     if (!transparent) {
-      ctx.fillStyle = BACKGROUND;
+      ctx.fillStyle = BOARD_COLORS.light.background;
       ctx.fillRect(0, 0, width, height);
     }
     ctx.setTransform(scale, 0, 0, scale, -bounds.x * scale, -bounds.y * scale);
-    for (const element of elements) drawElement(ctx, element);
+    for (const element of elements) drawElement(ctx, element, "light");
     return new Promise((resolve) => ctx.canvas.toBlob(resolve, "image/png"));
   }
   return null;

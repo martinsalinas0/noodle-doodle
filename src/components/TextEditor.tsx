@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { worldToScreen } from "../core/camera";
 import { TEXT_LINE_HEIGHT } from "../core/elements";
+import { themeColor } from "../core/theme";
 import type { TextElement } from "../core/types";
 import { measureText, TEXT_FONT_FAMILY } from "../render/textLayout";
 import { useBoardStore } from "../store/store";
@@ -13,6 +14,7 @@ export function TextEditor() {
 /** Lies exactly over where the canvas will draw the text. */
 function TextArea({ element }: { element: TextElement }) {
   const camera = useBoardStore((state) => state.camera);
+  const theme = useBoardStore((state) => state.theme);
   const finishTextEdit = useBoardStore((state) => state.finishTextEdit);
   const [text, setText] = useState(element.text);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -61,7 +63,7 @@ function TextArea({ element }: { element: TextElement }) {
         fontFamily: TEXT_FONT_FAMILY,
         fontSize,
         lineHeight: `${fontSize * TEXT_LINE_HEIGHT}px`,
-        color: element.strokeColor,
+        color: themeColor(element.strokeColor, theme),
         opacity: element.opacity,
         outlineWidth: 1 / camera.zoom,
         outlineOffset: 4 / camera.zoom,

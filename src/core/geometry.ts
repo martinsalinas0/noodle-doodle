@@ -55,6 +55,15 @@ export function rectContains(outer: Rect, inner: Rect): boolean {
   );
 }
 
+export function rectsOverlap(a: Rect, b: Rect): boolean {
+  return (
+    a.x <= b.x + b.width &&
+    b.x <= a.x + a.width &&
+    a.y <= b.y + b.height &&
+    b.y <= a.y + a.height
+  );
+}
+
 export function expandRect(rect: Rect, margin: number): Rect {
   return {
     x: rect.x - margin,

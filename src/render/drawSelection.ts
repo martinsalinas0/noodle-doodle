@@ -3,8 +3,7 @@ import { expandRect, type Rect } from "../core/geometry";
 import { getHandles, SELECTION_PADDING } from "../core/transform";
 import type { Camera, DoodleElement } from "../core/types";
 
-const COLOR = "#2563eb";
-const MARQUEE_FILL = "rgb(37 99 235 / 8%)";
+const MARQUEE_OPACITY = 0.1;
 const HANDLE_SIZE = 9;
 
 export type SelectionScene = {
@@ -18,8 +17,9 @@ export function drawSelection(
   ctx: CanvasRenderingContext2D,
   { selected, marquee }: SelectionScene,
   camera: Camera,
+  colors: { background: string; selection: string },
 ): void {
-  ctx.strokeStyle = COLOR;
+  ctx.strokeStyle = colors.selection;
   ctx.lineWidth = 1.5;
 
   const isSingle = selected.length === 1;
@@ -30,20 +30,24 @@ export function drawSelection(
       const { x, y, width, height } = expandRect(toScreenRect(element, camera), SELECTION_PADDING);
       ctx.strokeRect(x, y, width, height);
     }
-    if (isSingle) drawHandles(ctx, element, camera);
+    if (isSingle) {
+      ctx.fillStyle = colors.background;
+      drawHandles(ctx, element, camera);
+    }
   }
 
   if (marquee) {
     const { x, y, width, height } = toScreenRect(marquee, camera);
-    ctx.fillStyle = MARQUEE_FILL;
+    ctx.fillStyle = colors.selection;
+    ctx.globalAlpha = MARQUEE_OPACITY;
     ctx.fillRect(x, y, width, height);
+    ctx.globalAlpha = 1;
     ctx.lineWidth = 1;
     ctx.strokeRect(x, y, width, height);
   }
 }
 
 function drawHandles(ctx: CanvasRenderingContext2D, element: DoodleElement, camera: Camera): void {
-  ctx.fillStyle = "#fff";
   for (const handle of getHandles(element, camera.zoom)) {
     const { x, y } = worldToScreen(handle, camera);
     ctx.beginPath();
