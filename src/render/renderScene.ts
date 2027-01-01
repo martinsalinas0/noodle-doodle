@@ -3,7 +3,7 @@ import { drawElement } from "./drawElement";
 import { drawSelection, type SelectionScene } from "./drawSelection";
 import { drawGrid } from "./drawGrid";
 
-const BACKGROUND = "#fdfcf9";
+export const BACKGROUND = "#fdfcf9";
 
 export type Scene = {
   camera: Camera;

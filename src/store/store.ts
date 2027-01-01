@@ -41,6 +41,10 @@ type BoardState = {
   marquee: Rect | null;
   /** The text open in the editor, which the canvas leaves out. New text isn't in `elements`. */
   editingText: TextElement | null;
+  /** True while changes can't be saved in this browser. */
+  saveFailed: boolean;
+  /** A message that stays up until it is dismissed. */
+  notice: string | null;
   toolId: ToolId;
   /** Applied to new elements. */
   style: ElementStyle;
@@ -57,6 +61,7 @@ type BoardState = {
   commitElements: (elements: Elements) => void;
   undo: () => void;
   redo: () => void;
+  setNotice: (notice: string | null) => void;
   setTool: (toolId: ToolId) => void;
   select: (ids: Iterable<string>) => void;
   /** Restyles the selection or the text being edited, and sets the default for new elements. */
@@ -78,6 +83,8 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
   selectedIds: new Set(),
   marquee: null,
   editingText: null,
+  saveFailed: false,
+  notice: null,
   toolId: "pen",
   style: DEFAULT_STYLE,
   updateCamera: (update) => set((state) => ({ camera: update(state.camera) })),
@@ -98,6 +105,7 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
     })),
   undo: () => set((state) => stepThroughHistory(state, undoHistory)),
   redo: () => set((state) => stepThroughHistory(state, redoHistory)),
+  setNotice: (notice) => set({ notice }),
   setTool: (toolId) =>
     set((state) => ({
       toolId,

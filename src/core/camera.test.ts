@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   clampZoom,
+  fitCamera,
   MAX_ZOOM,
   MIN_ZOOM,
   panBy,
@@ -66,6 +67,23 @@ describe("zoomAt", () => {
     const camera = { x: 0, y: 0, zoom: 1 };
     expect(zoomAt(camera, { x: 9, y: 9 }, 0).zoom).toBe(0.1);
     expect(zoomAt(camera, { x: 9, y: 9 }, 99).zoom).toBe(5);
+  });
+});
+
+describe("fitCamera", () => {
+  const view = { width: 1000, height: 500 };
+
+  it("centers small content at 100%", () => {
+    const camera = fitCamera({ x: 200, y: -50, width: 100, height: 100 }, view);
+    expect(camera.zoom).toBe(1);
+    expectClose(worldToScreen({ x: 250, y: 0 }, camera), { x: 500, y: 250 });
+  });
+
+  it("zooms out to show large content", () => {
+    const camera = fitCamera({ x: 0, y: 0, width: 1000, height: 2000 }, view);
+    expect(camera.zoom).toBe(0.25);
+    expectClose(worldToScreen({ x: 500, y: 0 }, camera), { x: 500, y: 0 });
+    expectClose(worldToScreen({ x: 500, y: 2000 }, camera), { x: 500, y: 500 });
   });
 });
 

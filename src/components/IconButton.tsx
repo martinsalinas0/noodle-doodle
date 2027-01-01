@@ -7,6 +7,8 @@ type IconButtonProps = {
   /** Set only for buttons that stay on, such as the active tool. */
   pressed?: boolean;
   disabled?: boolean;
+  /** Set only for buttons that open something. */
+  expanded?: boolean;
   /** SVG shapes on a 24 by 24 grid. */
   children: ReactNode;
   onClick: () => void;
@@ -17,6 +19,7 @@ export function IconButton({
   shortcut,
   pressed,
   disabled,
+  expanded,
   children,
   onClick,
 }: IconButtonProps) {
@@ -26,6 +29,7 @@ export function IconButton({
       className="icon-button"
       aria-label={label}
       aria-pressed={pressed}
+      aria-expanded={expanded}
       // Unlike the plain attribute, this lets keyboard users keep their place.
       aria-disabled={disabled}
       title={shortcut ? `${label} (${shortcut})` : label}

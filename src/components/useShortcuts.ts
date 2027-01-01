@@ -14,6 +14,7 @@ export function useShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || isTextField(event.target)) return;
+      if (document.querySelector("dialog:modal")) return;
       const board = useBoardStore.getState();
       const key = event.key.toUpperCase();
 

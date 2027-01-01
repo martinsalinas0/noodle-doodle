@@ -1,0 +1,133 @@
+import type { BaseElement, Camera, DoodleElement, DoodleFile, Point } from "./types";
+
+export type ParsedBoard =
+  | { ok: true; elements: DoodleElement[] }
+  | { ok: false; error: string };
+
+// Far beyond any real drawing. Without limits, a broken file could freeze the page
+// while it tries to sketch a shape billions of units wide.
+const MAX_POSITION = 1e7;
+const MAX_SIZE = 1e6;
+const MAX_STROKE_WIDTH = 1000;
+
+export function serializeBoard(elements: readonly DoodleElement[]): string {
+  const file: DoodleFile = { version: 1, elements: [...elements] };
+  return JSON.stringify(file);
+}
+
+/** Reads a board file, which could hold anything. Either all of it is valid or none is used. */
+export function parseBoard(text: string): ParsedBoard {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { ok: false, error: "it isn't a JSON file" };
+  }
+  if (!isRecord(data) || !Array.isArray(data.elements) || typeof data.version !== "number") {
+    return { ok: false, error: "it isn't a Noodle Doodle board" };
+  }
+  if (data.version !== 1) {
+    return { ok: false, error: "it was made by a different version of Noodle Doodle" };
+  }
+
+  const elements: DoodleElement[] = [];
+  const ids = new Set<string>();
+  for (const [index, item] of data.elements.entries()) {
+    const element = parseElement(item);
+    if (!element || ids.has(element.id)) {
+      return { ok: false, error: `item ${index + 1} is damaged` };
+    }
+    ids.add(element.id);
+    elements.push(element);
+  }
+  return { ok: true, elements };
+}
+
+export function parseCamera(text: string, minZoom: number, maxZoom: number): Camera | null {
+  try {
+    const data: unknown = JSON.parse(text);
+    if (!isRecord(data)) return null;
+    const { x, y, zoom } = data;
+    if (!isNumber(x) || !isNumber(y) || !isNumber(zoom, minZoom, maxZoom)) return null;
+    return { x, y, zoom };
+  } catch {
+    return null;
+  }
+}
+
+/** Copies only the known fields, so nothing unexpected gets onto the board. */
+function parseElement(data: unknown): DoodleElement | null {
+  if (!isRecord(data)) return null;
+  const base = parseBase(data);
+  if (!base) return null;
+
+  switch (data.type) {
+    case "rectangle":
+    case "ellipse":
+      return { ...base, type: data.type };
+    case "line":
+    case "arrow": {
+      const [start, end, ...extra] = parsePoints(data.points) ?? [];
+      if (!start || !end || extra.length > 0) return null;
+      return { ...base, type: data.type, points: [start, end] };
+    }
+    case "pen": {
+      const points = parsePoints(data.points);
+      return points && points.length > 0 ? { ...base, type: "pen", points } : null;
+    }
+    case "text": {
+      const { text, fontSize } = data;
+      if (typeof text !== "string" || !isNumber(fontSize, 0.01, MAX_SIZE)) return null;
+      return { ...base, type: "text", text, fontSize };
+    }
+    default:
+      return null;
+  }
+}
+
+function parseBase(data: Record<string, unknown>): BaseElement | null {
+  const { id, x, y, width, height, strokeColor, fillColor, strokeWidth, opacity, seed } = data;
+  if (
+    typeof id !== "string" ||
+    id === "" ||
+    !isNumber(x, -MAX_POSITION, MAX_POSITION) ||
+    !isNumber(y, -MAX_POSITION, MAX_POSITION) ||
+    !isNumber(width, 0, MAX_SIZE) ||
+    !isNumber(height, 0, MAX_SIZE) ||
+    !isColor(strokeColor) ||
+    !(fillColor === null || isColor(fillColor)) ||
+    !isNumber(strokeWidth, 0.01, MAX_STROKE_WIDTH) ||
+    !isNumber(opacity, 0, 1) ||
+    !isNumber(seed, 1, 2 ** 31) ||
+    !Number.isInteger(seed)
+  ) {
+    return null;
+  }
+  return { id, x, y, width, height, strokeColor, fillColor, strokeWidth, opacity, seed };
+}
+
+function parsePoints(data: unknown): Point[] | null {
+  if (!Array.isArray(data)) return null;
+  const points: Point[] = [];
+  for (const item of data) {
+    if (!isRecord(item)) return null;
+    const { x, y, pressure } = item;
+    if (!isNumber(x, -MAX_SIZE, MAX_SIZE) || !isNumber(y, -MAX_SIZE, MAX_SIZE)) return null;
+    if (pressure === undefined) points.push({ x, y });
+    else if (isNumber(pressure, 0, 1)) points.push({ x, y, pressure });
+    else return null;
+  }
+  return points;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNumber(value: unknown, min = -Infinity, max = Infinity): value is number {
+  return Number.isFinite(value) && (value as number) >= min && (value as number) <= max;
+}
+
+function isColor(value: unknown): value is string {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+}

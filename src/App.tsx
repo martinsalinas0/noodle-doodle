@@ -1,5 +1,7 @@
+import { BoardMenu } from "./components/BoardMenu";
 import { Canvas } from "./components/Canvas";
 import { HistoryControls } from "./components/HistoryControls";
+import { Notice } from "./components/Notice";
 import { SelectionActions } from "./components/SelectionActions";
 import { StylePanel } from "./components/StylePanel";
 import { Toolbar } from "./components/Toolbar";
@@ -14,6 +16,8 @@ export function App() {
       <StylePanel />
       <SelectionActions />
       <HistoryControls />
+      <BoardMenu />
+      <Notice />
     </>
   );
 }

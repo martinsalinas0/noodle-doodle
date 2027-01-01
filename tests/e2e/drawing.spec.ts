@@ -10,6 +10,7 @@ import {
   openBoard,
   pick,
   setCamera,
+  setElements,
   touchscreen,
 } from "./helpers";
 
@@ -77,9 +78,7 @@ for (const tool of TOOLS) {
         expect(Math.abs(ink.right - topLeft.x - 160)).toBeLessThan(slack);
         expect(Math.abs(ink.bottom - topLeft.y - 120)).toBeLessThan(slack);
 
-        await page.reload();
-        await openBoard(page);
-        await pick(page, tool);
+        await setElements(page, []);
       }
     });
   }

@@ -1,4 +1,5 @@
-import type { Camera, Vec } from "./types";
+import type { Rect } from "./geometry";
+import type { Camera, Size, Vec } from "./types";
 
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 5;
@@ -39,6 +40,18 @@ export function zoomAt(camera: Camera, anchor: Vec, zoom: number): Camera {
     x: world.x - anchor.x / nextZoom,
     y: world.y - anchor.y / nextZoom,
     zoom: nextZoom,
+  };
+}
+
+/** Centers `content` in the view, zoomed out if needed to show all of it, but never in. */
+export function fitCamera(content: Rect, view: Size): Camera {
+  const zoom = clampZoom(
+    Math.min(1, view.width / content.width, view.height / content.height),
+  );
+  return {
+    x: content.x + content.width / 2 - view.width / zoom / 2,
+    y: content.y + content.height / 2 - view.height / zoom / 2,
+    zoom,
   };
 }
 
