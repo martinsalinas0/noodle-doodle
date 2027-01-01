@@ -1,4 +1,4 @@
-import { createId, createLine, createPen } from "./elements";
+import { createId, createLine, createPen, restyleElement, type ElementStyle } from "./elements";
 import { boundsOf, type Rect } from "./geometry";
 import type { DoodleElement, Vec } from "./types";
 
@@ -15,6 +15,7 @@ export const SELECTION_PADDING = 8;
 const MIN_SIDE_FOR_MIDDLE_HANDLE = 40;
 /** Resizing stops here instead of at zero, since a flattened element can't be stretched back. */
 const MIN_SIZE = 1;
+const MIN_FONT_SIZE = 4;
 
 /**
  * Like every edit here, returns the same array when nothing changes, so that a drag ending
@@ -32,6 +33,17 @@ export function translateElements(elements: Elements, ids: Ids, delta: Vec): Ele
 export function replaceElement(elements: Elements, next: DoodleElement): Elements {
   if (elements.includes(next)) return elements;
   return elements.map((element) => (element.id === next.id ? next : element));
+}
+
+export function restyleElements(
+  elements: Elements,
+  ids: Ids,
+  change: Partial<ElementStyle>,
+): Elements {
+  const next = elements.map((element) =>
+    ids.has(element.id) ? restyleElement(element, change) : element,
+  );
+  return next.every((element, index) => element === elements[index]) ? elements : next;
 }
 
 export function removeElements(elements: Elements, ids: Ids): Elements {
@@ -68,8 +80,6 @@ export function getHandles(element: DoodleElement, zoom: number): Handle[] {
       { id: "end", x: x + end.x, y: y + end.y },
     ];
   }
-  // Text resizing arrives with the text tool in Phase 5.
-  if (type === "text") return [];
 
   const gap = SELECTION_PADDING / zoom;
   const left = x - gap;
@@ -89,6 +99,9 @@ export function getHandles(element: DoodleElement, zoom: number): Handle[] {
       { id: "sw", x: left, y: bottom },
     );
   }
+  // Text always keeps its proportions, so stretching one side makes no sense.
+  if (type === "text") return handles;
+
   const minSide = MIN_SIDE_FOR_MIDDLE_HANDLE / zoom;
   if (height > 0 && (width === 0 || width >= minSide)) {
     handles.push({ id: "n", x: middleX, y: top }, { id: "s", x: middleX, y: bottom });
@@ -101,7 +114,8 @@ export function getHandles(element: DoodleElement, zoom: number): Handle[] {
 
 /**
  * Drags a resize handle by `delta` while the opposite side stays put. Dragging past that side
- * mirrors the element. `keepRatio` applies to corner handles only.
+ * mirrors the element, except that text stays readable. `keepRatio` applies to corner handles
+ * only, and text always keeps its proportions.
  */
 export function resizeElement(
   element: DoodleElement,
@@ -121,8 +135,10 @@ export function resizeElement(
   if (handle.includes("n")) scaleY = dragScale(height, -delta.y);
   if (handle.includes("s")) scaleY = dragScale(height, delta.y);
 
-  if (keepRatio && handle.length === 2) {
-    const scale = Math.max(Math.abs(scaleX), Math.abs(scaleY));
+  const isText = element.type === "text";
+  if ((keepRatio || isText) && handle.length === 2) {
+    const smallest = isText ? MIN_FONT_SIZE / element.fontSize : 0;
+    const scale = Math.max(Math.abs(scaleX), Math.abs(scaleY), smallest);
     scaleX = Math.sign(scaleX) * scale;
     scaleY = Math.sign(scaleY) * scale;
   }
@@ -142,6 +158,9 @@ export function resizeElement(
     return createPen(element, points);
   }
   const bounds: Rect = boundsOf([place({ x, y }), place({ x: x + width, y: y + height })]);
+  if (element.type === "text") {
+    return { ...element, ...bounds, fontSize: element.fontSize * Math.abs(scaleX) };
+  }
   return { ...element, ...bounds };
 }
 

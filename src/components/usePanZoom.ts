@@ -19,7 +19,9 @@ type GestureEvent = UIEvent & { scale: number; clientX: number; clientY: number 
 export function usePanZoom(canvasRef: RefObject<HTMLCanvasElement | null>): void {
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    // Includes the text editor, so scrolling over it still moves the board.
+    const area = canvas?.parentElement;
+    if (!canvas || !area) return;
 
     const { updateCamera } = useBoardStore.getState();
     const listeners = new AbortController();
@@ -141,9 +143,9 @@ export function usePanZoom(canvasRef: RefObject<HTMLCanvasElement | null>): void
     canvas.addEventListener("pointercancel", onPointerEnd, { signal });
     canvas.addEventListener("lostpointercapture", onPointerEnd, { signal });
     // Not passive, so we can stop the browser from scrolling or zooming the page.
-    canvas.addEventListener("wheel", onWheel, { signal, passive: false });
-    canvas.addEventListener("gesturestart", onGestureStart, { signal, passive: false });
-    canvas.addEventListener("gesturechange", onGestureChange, { signal, passive: false });
+    area.addEventListener("wheel", onWheel, { signal, passive: false });
+    area.addEventListener("gesturestart", onGestureStart, { signal, passive: false });
+    area.addEventListener("gesturechange", onGestureChange, { signal, passive: false });
     window.addEventListener("keydown", onKeyDown, { signal });
     window.addEventListener("keyup", onKeyUp, { signal });
     window.addEventListener("blur", onBlur, { signal });

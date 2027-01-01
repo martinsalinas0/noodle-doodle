@@ -87,10 +87,10 @@ test("shift-click adds and removes", async ({ page }) => {
 });
 
 test("a selection box picks what it fully encloses, in any direction", async ({ page }) => {
-  await drag(page, { x: 720, y: 620 }, { x: 180, y: 430 });
-  expect((await getSelectedIds(page)).sort()).toEqual(["arrow", "squiggle"]);
+  await drag(page, { x: 180, y: 180 }, { x: 650, y: 340 });
+  expect(await getSelectedIds(page)).toEqual(["hollow"]);
   await page.keyboard.down("Shift");
-  await drag(page, { x: 180, y: 180 }, { x: 450, y: 340 });
+  await drag(page, { x: 720, y: 620 }, { x: 180, y: 430 });
   await page.keyboard.up("Shift");
   expect((await getSelectedIds(page)).sort()).toEqual(["arrow", "hollow", "squiggle"]);
   expect(await getElements(page)).toEqual(all);

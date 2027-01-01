@@ -105,10 +105,14 @@ function startAction(event: ToolEvent, context: ToolContext): Action {
       return { drag: dragHandle(target.element, target.handle, start) };
 
     case "element": {
-      const { id } = target.element;
+      const { element } = target;
+      const { id } = element;
       if (!selectedIds.has(id)) {
         select(event.shift ? [...selectedIds, id] : [id]);
         return { drag: moveSelection };
+      }
+      if (element.type === "text" && event.isDoubleClick) {
+        return { drag: moveSelection, click: () => context.editText(element) };
       }
       // It may be the start of dragging the whole selection, so wait for the release.
       return {

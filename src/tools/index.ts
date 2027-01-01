@@ -4,6 +4,7 @@ import { lineTool } from "./line";
 import { penTool } from "./pen";
 import { rectangleTool } from "./rectangle";
 import { selectTool } from "./select";
+import { textTool } from "./text";
 import type { Tool, ToolId } from "./types";
 
 /** In toolbar order. */
@@ -14,6 +15,7 @@ export const tools: readonly Tool[] = [
   lineTool,
   arrowTool,
   penTool,
+  textTool,
 ];
 
 export function getTool(id: ToolId): Tool {

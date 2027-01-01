@@ -4,6 +4,7 @@ import {
   createIdentity,
   createLine,
   createPen,
+  createText,
   DEFAULT_STYLE,
 } from "../../src/core/elements";
 import {
@@ -30,7 +31,14 @@ const pen = {
   ...createPen(identity, [{ x: 200, y: 450 }, { x: 300, y: 550 }, { x: 400, y: 450 }]),
   id: "pen",
 };
-const all = [box, line, pen];
+const text = {
+  ...createText(identity, { x: 600, y: 500 }),
+  id: "text",
+  text: "hi",
+  width: 120,
+  height: 35,
+};
+const all = [box, line, pen, text];
 
 const undo = (page: Page) => page.keyboard.press("ControlOrMeta+z");
 const redo = (page: Page) => page.keyboard.press("ControlOrMeta+Shift+z");
@@ -82,6 +90,48 @@ const actions: [string, (page: Page) => Promise<void>][] = [
       await drag(page, { x: 700, y: 320 }, { x: 800, y: 250 });
     },
   ],
+  [
+    "resizing text",
+    async (page) => {
+      await page.mouse.click(620, 500);
+      await drag(page, { x: 728, y: 525 }, { x: 800, y: 560 });
+    },
+  ],
+  [
+    "adding text",
+    async (page) => {
+      await page.keyboard.press("t");
+      await page.mouse.click(900, 300);
+      await page.keyboard.type("several letters");
+      await page.keyboard.press("Escape");
+    },
+  ],
+  [
+    "editing text",
+    async (page) => {
+      await page.mouse.dblclick(620, 500);
+      await page.keyboard.type(" there");
+      await page.keyboard.press("Escape");
+    },
+  ],
+  [
+    "emptying text",
+    async (page) => {
+      await page.mouse.dblclick(620, 500);
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.press("Backspace");
+      await page.keyboard.press("Escape");
+    },
+  ],
+  ...["Red stroke", "No fill", "Thick stroke", "50% opacity"].map(
+    (option): [string, (page: Page) => Promise<void>] => [
+      `restyling with ${option}`,
+      async (page) => {
+        await drag(page, { x: 150, y: 150 }, { x: 780, y: 600 });
+        await pick(page, option);
+      },
+    ],
+  ),
   [
     "deleting",
     async (page) => {
@@ -138,9 +188,9 @@ test("the buttons step through several actions, and a new action clears redo", a
 
   await undoButton(page).click();
   await undoButton(page).click();
-  expect(await counts()).toBe(4);
-  await redoButton(page).click();
   expect(await counts()).toBe(5);
+  await redoButton(page).click();
+  expect(await counts()).toBe(6);
 
   await drag(page, { x: 1000, y: 350 }, { x: 1100, y: 400 });
   await expect(redoButton(page)).toBeDisabled();
@@ -197,5 +247,5 @@ test("undo is ignored in the middle of drawing", async ({ page }) => {
   await undo(page);
   expect(await getDraft(page)).not.toBeNull();
   await page.mouse.up();
-  expect(await getElements(page)).toHaveLength(5);
+  expect(await getElements(page)).toHaveLength(6);
 });

@@ -1,8 +1,8 @@
 import type { ElementStyle } from "../core/elements";
 import type { Rect } from "../core/geometry";
-import type { DoodleElement, Point, Vec } from "../core/types";
+import type { DoodleElement, Point, TextElement, Vec } from "../core/types";
 
-export type ToolId = "select" | "rectangle" | "ellipse" | "line" | "arrow" | "pen";
+export type ToolId = "select" | "rectangle" | "ellipse" | "line" | "arrow" | "pen" | "text";
 
 export type ToolEvent = {
   /** Pointer position in world coordinates. */
@@ -13,6 +13,8 @@ export type ToolEvent = {
   zoom: number;
   /** True for fingers, which need bigger targets than a mouse or stylus. */
   coarse: boolean;
+  /** True for the second of two quick presses in the same place. */
+  isDoubleClick: boolean;
 };
 
 export type ToolContext = {
@@ -30,6 +32,8 @@ export type ToolContext = {
   commitElements: (elements: readonly DoodleElement[]) => void;
   select: (ids: Iterable<string>) => void;
   setMarquee: (marquee: Rect | null) => void;
+  /** Opens the text editor on new or existing text. */
+  editText: (element: TextElement) => void;
 };
 
 export type Tool = {

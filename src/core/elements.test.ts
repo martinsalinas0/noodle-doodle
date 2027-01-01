@@ -5,8 +5,10 @@ import {
   createLine,
   createPen,
   createSeed,
+  createText,
   DEFAULT_STYLE,
   isAccidental,
+  restyleElement,
 } from "./elements";
 
 const identity = createIdentity(DEFAULT_STYLE);
@@ -81,5 +83,33 @@ describe("isAccidental", () => {
     const box = createBox("rectangle", identity, origin, { x: 2, y: 2 });
     expect(isAccidental(box, 1)).toBe(true);
     expect(isAccidental(box, 5)).toBe(false);
+  });
+});
+
+describe("createText", () => {
+  it("centers the first line on the click", () => {
+    const text = createText(identity, { x: 10, y: 100 });
+    expect(text).toMatchObject({ x: 10, width: 0, text: "" });
+    expect(text.y + text.height / 2).toBe(100);
+  });
+});
+
+describe("restyleElement", () => {
+  const box = createBox("rectangle", identity, origin, { x: 9, y: 9 });
+  const line = createLine("line", identity, origin, { x: 9, y: 9 });
+
+  it("changes only what it is given", () => {
+    expect(restyleElement(box, { fillColor: "#fff", opacity: 0.5 })).toEqual({
+      ...box,
+      fillColor: "#fff",
+      opacity: 0.5,
+    });
+  });
+
+  it("returns the same element when nothing visible changes", () => {
+    expect(restyleElement(box, { opacity: box.opacity })).toBe(box);
+    expect(restyleElement(line, { fillColor: "#fff" })).toBe(line);
+    const text = createText(identity, origin);
+    expect(restyleElement(text, { strokeWidth: 7 })).toBe(text);
   });
 });

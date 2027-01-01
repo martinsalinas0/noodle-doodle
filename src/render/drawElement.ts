@@ -4,8 +4,13 @@ import type { Drawable, Options } from "roughjs/bin/core";
 import { PEN_WIDTH_SCALE } from "../core/elements";
 import { arrowHead } from "../core/geometry";
 import type { DoodleElement, Point } from "../core/types";
+import { paintText } from "./textLayout";
 
 type Painter = (ctx: CanvasRenderingContext2D) => void;
+
+/** Spacing and thickness of the fill's pencil lines. Fixed, so thick outlines don't thin it. */
+const FILL_GAP = 6;
+const FILL_WEIGHT = 3;
 
 const generator = rough.generator();
 
@@ -34,6 +39,8 @@ function createPainter(element: DoodleElement): Painter {
     stroke: element.strokeColor,
     strokeWidth: element.strokeWidth,
     fill: element.fillColor ?? undefined,
+    hachureGap: FILL_GAP,
+    fillWeight: FILL_WEIGHT,
   };
   switch (element.type) {
     case "rectangle":
@@ -57,8 +64,10 @@ function createPainter(element: DoodleElement): Painter {
     case "pen":
       return paintPen(element.points, element.strokeColor, element.strokeWidth);
     case "text":
-      // Arrives with the text tool in Phase 5.
-      return () => {};
+      return (ctx) => {
+        ctx.fillStyle = element.strokeColor;
+        paintText(ctx, element.text, element.fontSize);
+      };
   }
 }
 

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { INITIAL_CAMERA } from "../core/camera";
-import { DEFAULT_STYLE, type ElementStyle } from "../core/elements";
+import { DEFAULT_STYLE, restyleElement, type ElementStyle } from "../core/elements";
 import type { Rect } from "../core/geometry";
 import {
   EMPTY_HISTORY,
@@ -10,8 +10,14 @@ import {
   type History,
   type HistoryStep,
 } from "../core/history";
-import { copyElements, removeElements, reorderElements } from "../core/transform";
-import type { Camera, DoodleElement } from "../core/types";
+import {
+  copyElements,
+  removeElements,
+  reorderElements,
+  replaceElement,
+  restyleElements,
+} from "../core/transform";
+import type { Camera, DoodleElement, Size, TextElement } from "../core/types";
 import type { ToolId } from "../tools/types";
 
 /** How far a duplicate lands from its original, in screen pixels. */
@@ -33,6 +39,8 @@ type BoardState = {
   selectedIds: ReadonlySet<string>;
   /** The selection box being dragged out, in world coordinates. */
   marquee: Rect | null;
+  /** The text open in the editor, which the canvas leaves out. New text isn't in `elements`. */
+  editingText: TextElement | null;
   toolId: ToolId;
   /** Applied to new elements. */
   style: ElementStyle;
@@ -51,6 +59,11 @@ type BoardState = {
   redo: () => void;
   setTool: (toolId: ToolId) => void;
   select: (ids: Iterable<string>) => void;
+  /** Restyles the selection or the text being edited, and sets the default for new elements. */
+  applyStyle: (change: Partial<ElementStyle>) => void;
+  editText: (element: TextElement) => void;
+  /** Closes the editor and saves the text. Empty text is removed. */
+  finishTextEdit: (text: string, size: Size) => void;
   deleteSelected: () => void;
   duplicateSelected: () => void;
   reorderSelected: (to: "front" | "back") => void;
@@ -64,6 +77,7 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
   preview: null,
   selectedIds: new Set(),
   marquee: null,
+  editingText: null,
   toolId: "pen",
   style: DEFAULT_STYLE,
   updateCamera: (update) => set((state) => ({ camera: update(state.camera) })),
@@ -93,6 +107,29 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
     set((state) =>
       state.toolId === "select" ? { selectedIds: keepExisting(ids, state.elements) } : state,
     ),
+  applyStyle: (change) => {
+    const { elements, selectedIds, editingText, commitElements } = get();
+    set((state) => ({ style: { ...state.style, ...change } }));
+    if (editingText) set({ editingText: restyleElement(editingText, change) });
+    else commitElements(restyleElements(elements, selectedIds, change));
+  },
+  editText: (editingText) => set({ editingText }),
+  finishTextEdit: (text, size) => {
+    const { elements, editingText, commitElements } = get();
+    // Closing the editor also blurs it, which asks to finish a second time.
+    if (!editingText) return;
+    set({ editingText: null });
+
+    const { id } = editingText;
+    const original = elements.find((element) => element.id === id);
+    if (text.trim() === "") {
+      if (original) commitElements(removeElements(elements, new Set([id])));
+    } else if (!original) {
+      commitElements([...elements, { ...editingText, ...size, text }]);
+    } else if (original !== editingText || editingText.text !== text) {
+      commitElements(replaceElement(elements, { ...editingText, ...size, text }));
+    }
+  },
   deleteSelected: () => {
     const { elements, selectedIds, commitElements } = get();
     if (selectedIds.size > 0) commitElements(removeElements(elements, selectedIds));

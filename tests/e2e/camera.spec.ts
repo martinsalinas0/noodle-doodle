@@ -120,7 +120,7 @@ test("a Safari trackpad pinch zooms around the cursor", async ({ page }) => {
     const canvas = document.querySelector("canvas")!;
     const send = (type: string, scale: number) =>
       canvas.dispatchEvent(
-        Object.assign(new Event(type, { cancelable: true }), {
+        Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
           scale,
           clientX: 200,
           clientY: 100,

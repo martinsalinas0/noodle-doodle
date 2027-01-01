@@ -1,5 +1,5 @@
 import { boundsOf } from "./geometry";
-import type { BaseElement, DoodleElement, Point, Vec } from "./types";
+import type { BaseElement, DoodleElement, Point, TextElement, Vec } from "./types";
 
 export type ElementStyle = Pick<
   BaseElement,
@@ -18,6 +18,13 @@ export const DEFAULT_STYLE: ElementStyle = {
 
 /** A pen stroke is drawn this much thicker than its strokeWidth, which it then varies. */
 export const PEN_WIDTH_SCALE = 2.5;
+
+/**
+ * Distance between lines of text, as a multiple of the font size. Patrick Hand's letters need
+ * about 1.36. Any less and they would spill out of the text editor.
+ */
+export const TEXT_LINE_HEIGHT = 1.4;
+const DEFAULT_FONT_SIZE = 28;
 
 /** Drags shorter than this many screen pixels are treated as accidental clicks. */
 const MIN_DRAG = 4;
@@ -70,6 +77,45 @@ export function createPen(identity: ElementIdentity, worldPoints: readonly Point
     ...bounds,
     points: worldPoints.map((point) => relativeTo(bounds, point)),
   };
+}
+
+/** Empty text whose first line is centered on `position`. Its width is set once it is typed. */
+export function createText(identity: ElementIdentity, position: Vec): TextElement {
+  const height = DEFAULT_FONT_SIZE * TEXT_LINE_HEIGHT;
+  return {
+    ...identity,
+    type: "text",
+    x: position.x,
+    y: position.y - height / 2,
+    width: 0,
+    height,
+    text: "",
+    fontSize: DEFAULT_FONT_SIZE,
+  };
+}
+
+/** Whether the fill color makes any difference to this type of element. */
+export function hasFill(type: DoodleElement["type"]): boolean {
+  return type === "rectangle" || type === "ellipse";
+}
+
+export function hasStrokeWidth(type: DoodleElement["type"]): boolean {
+  return type !== "text";
+}
+
+/** Returns the same element if the change makes no difference to it. */
+export function restyleElement<T extends DoodleElement>(
+  element: T,
+  change: Partial<ElementStyle>,
+): T {
+  const relevant = { ...change };
+  if (!hasFill(element.type)) delete relevant.fillColor;
+  if (!hasStrokeWidth(element.type)) delete relevant.strokeWidth;
+  const next = { ...element, ...relevant };
+  const isSame = (Object.keys(relevant) as (keyof ElementStyle)[]).every(
+    (key) => next[key] === element[key],
+  );
+  return isSame ? element : next;
 }
 
 function relativeTo(origin: Vec, point: Point): Point {

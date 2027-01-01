@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { createFrameLoop } from "../render/frameLoop";
 import { renderScene } from "../render/renderScene";
 import { useBoardStore } from "../store/store";
+import { TextEditor } from "./TextEditor";
 import { usePanZoom } from "./usePanZoom";
 import { useTool } from "./useTool";
 
@@ -19,8 +20,9 @@ export function Canvas() {
 
     const loop = createFrameLoop(() => {
       const state = useBoardStore.getState();
-      const { camera, draft, marquee, selectedIds } = state;
-      const elements = state.preview ?? state.elements;
+      const { camera, draft, marquee, selectedIds, editingText } = state;
+      // The editor shows this text instead.
+      const elements = (state.preview ?? state.elements).filter(({ id }) => id !== editingText?.id);
       renderScene(ctx, {
         camera,
         elements,
@@ -36,6 +38,8 @@ export function Canvas() {
     const resizeObserver = new ResizeObserver(loop.request);
     resizeObserver.observe(canvas);
     watchPixelRatio(loop.request, listeners.signal);
+    // Text drawn before the font arrived needs drawing again.
+    document.fonts.addEventListener("loadingdone", loop.request, { signal: listeners.signal });
     const unsubscribe = useBoardStore.subscribe(loop.request);
     loop.request();
 
@@ -47,7 +51,12 @@ export function Canvas() {
     };
   }, []);
 
-  return <canvas ref={canvasRef} className="board" aria-label="Drawing board" />;
+  return (
+    <div className="board-area">
+      <canvas ref={canvasRef} className="board" aria-label="Drawing board" />
+      <TextEditor />
+    </div>
+  );
 }
 
 /** Fires when the window moves to a screen with a different density. */

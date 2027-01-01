@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBox, createIdentity, createLine, createPen, DEFAULT_STYLE } from "./elements";
+import { createBox, createIdentity, createLine, createPen, createText, DEFAULT_STYLE } from "./elements";
 import {
   copyElements,
   getHandles,
@@ -8,6 +8,7 @@ import {
   reorderElements,
   replaceElement,
   resizeElement,
+  restyleElements,
   translateElements,
   type ResizeHandleId,
 } from "./transform";
@@ -74,6 +75,28 @@ describe("resizeElement", () => {
   });
 });
 
+describe("resizing text", () => {
+  const text = { ...createText(identity, { x: 0, y: 0 }), x: 0, y: 0, width: 100, height: 40 };
+
+  it("scales the font with the box, from corners only", () => {
+    expect(getHandles(text, 1).map(({ id }) => id)).toEqual(["nw", "ne", "se", "sw"]);
+    const next = resizeElement(text, "se", { x: 100, y: 5 }, false);
+    expect(next).toMatchObject({ x: 0, y: 0, width: 200, height: 80, fontSize: 56 });
+  });
+
+  it("flips to the other side without mirroring or vanishing", () => {
+    expect(resizeElement(text, "se", { x: -200, y: -80 }, false)).toMatchObject({
+      x: -100,
+      y: -40,
+      width: 100,
+      height: 40,
+      fontSize: 28,
+    });
+    const tiny = resizeElement(text, "se", { x: -100, y: -40 }, false);
+    expect("fontSize" in tiny && tiny.fontSize).toBeCloseTo(4);
+  });
+});
+
 describe("getHandles", () => {
   const ids = (element: Parameters<typeof getHandles>[0], zoom = 1) =>
     getHandles(element, zoom).map(({ id }) => id);
@@ -123,6 +146,7 @@ describe("edits that change nothing", () => {
     expect(resizeElement(stroke, "nw", zero, false)).toBe(stroke);
     expect(moveEndpoint(arrow, "end", () => ({ x: end.x, y: end.y }))).toBe(arrow);
     expect(replaceElement(named, named[1]!)).toBe(named);
+    expect(restyleElements(named, new Set(["a"]), { strokeWidth: box.strokeWidth })).toBe(named);
   });
 });
 

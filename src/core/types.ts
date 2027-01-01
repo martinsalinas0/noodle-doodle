@@ -29,4 +29,6 @@ export type DoodleElement =
   | (BaseElement & { type: "pen"; points: Point[] })
   | (BaseElement & { type: "text"; text: string; fontSize: number });
 
+export type TextElement = Extract<DoodleElement, { type: "text" }>;
+
 export type DoodleFile = { version: 1; elements: DoodleElement[] };

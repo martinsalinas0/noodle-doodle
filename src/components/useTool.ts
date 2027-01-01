@@ -7,6 +7,9 @@ import type { Tool, ToolContext, ToolEvent } from "../tools/types";
 
 type Gesture = { tool: Tool; pointerId: number; pointerType: string; last: ToolEvent };
 
+const DOUBLE_CLICK_TIME = 400;
+const DOUBLE_CLICK_DISTANCE = { mouse: 6, touch: 24 };
+
 /** Sends pointer input on the canvas to the active tool, in world coordinates. */
 export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
   useEffect(() => {
@@ -16,6 +19,8 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
     const listeners = new AbortController();
     const { signal } = listeners;
     let gesture: Gesture | null = null;
+    let lastPress: PointerEvent | null = null;
+    let isDoubleClick = false;
     let elementsAtStart = useBoardStore.getState().elements;
     let cursorToolId = useBoardStore.getState().toolId;
 
@@ -44,7 +49,19 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
         shift: event.shiftKey,
         zoom: camera.zoom,
         coarse: event.pointerType === "touch",
+        isDoubleClick,
       };
+    };
+
+    /** Counted here because browsers don't agree on when touches make a dblclick event. */
+    const countPress = (event: PointerEvent) => {
+      const reach = DOUBLE_CLICK_DISTANCE[event.pointerType === "touch" ? "touch" : "mouse"];
+      isDoubleClick =
+        lastPress !== null &&
+        event.timeStamp - lastPress.timeStamp < DOUBLE_CLICK_TIME &&
+        Math.hypot(event.clientX - lastPress.clientX, event.clientY - lastPress.clientY) < reach;
+      // A third press starts over.
+      lastPress = isDoubleClick ? null : event;
     };
 
     const updateCursor = (event?: PointerEvent) => {
@@ -70,6 +87,12 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
       }
       // Ctrl-click opens the context menu on a Mac.
       if (!event.isPrimary || event.button !== 0 || event.ctrlKey) return;
+      if (useBoardStore.getState().editingText) {
+        // Clicking away only saves the text. It doesn't also draw or start more text.
+        (document.activeElement as HTMLElement | null)?.blur();
+        return;
+      }
+      countPress(event);
       canvas.setPointerCapture(event.pointerId);
       const tool = getTool(useBoardStore.getState().toolId);
       const last = toToolEvent(event);
@@ -111,6 +134,8 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
     };
 
     canvas.addEventListener("pointerdown", onPointerDown, { signal });
+    // After a tap, browsers send a mousedown that would take focus from a just-opened editor.
+    canvas.addEventListener("mousedown", (event) => event.preventDefault(), { signal });
     canvas.addEventListener("pointermove", onPointerMove, { signal });
     canvas.addEventListener("pointerup", onPointerUp, { signal });
     canvas.addEventListener("pointercancel", onPointerLost, { signal });

@@ -11,13 +11,14 @@ async function getBoard(page: Page) {
   return page.evaluate(async () => {
     const path = "/src/store/store.ts";
     const { useBoardStore } = await import(path);
-    const { camera, elements, draft, preview, selectedIds } = useBoardStore.getState();
-    return { camera, elements, draft, preview, selectedIds: [...selectedIds] } as {
+    const { camera, elements, draft, preview, selectedIds, editingText } = useBoardStore.getState();
+    return { camera, elements, draft, preview, selectedIds: [...selectedIds], editingText } as {
       camera: Camera;
       elements: DoodleElement[];
       draft: DoodleElement | null;
       preview: DoodleElement[] | null;
       selectedIds: string[];
+      editingText: DoodleElement | null;
     };
   });
 }
@@ -26,6 +27,7 @@ export const getCamera = async (page: Page) => (await getBoard(page)).camera;
 export const getElements = async (page: Page) => (await getBoard(page)).elements;
 export const getPreview = async (page: Page) => (await getBoard(page)).preview;
 export const getSelectedIds = async (page: Page) => (await getBoard(page)).selectedIds;
+export const getEditingText = async (page: Page) => (await getBoard(page)).editingText;
 export const getDraft = async (page: Page) => (await getBoard(page)).draft;
 
 export function setCamera(page: Page, camera: Camera): Promise<void> {
