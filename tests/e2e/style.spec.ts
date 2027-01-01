@@ -104,6 +104,43 @@ test("zoom to fit brings back a lost drawing", async ({ page }) => {
   }
 });
 
+test.describe("with a mouse", () => {
+  // Tooltips stay hidden on touchscreens, which the Chromium tests otherwise imitate.
+  test.use({ hasTouch: false });
+
+  test("hovering a button shows its name and shortcut, fully on screen", async ({ page }) => {
+    await setElements(page, [box]);
+    await page.keyboard.press("v");
+    await page.mouse.click(500, 202);
+    const tips: [button: string | RegExp, tip: string][] = [
+      ["Select", "SelectV"],
+      ["Rectangle", "RectangleR"],
+      ["Ellipse", "EllipseO"],
+      ["Line", "LineL"],
+      ["Arrow", "ArrowA"],
+      ["Pen", "PenP"],
+      ["Text", "TextT"],
+      ["Undo", "UndoCtrl/Cmd+Z"],
+      ["Redo", "RedoCtrl/Cmd+Shift+Z"],
+      ["Duplicate", "DuplicateCtrl/Cmd+D"],
+      ["Board menu", "Board menu"],
+      [/^Zoom is/, "Reset to 100%"],
+      ["Zoom to fit", "Zoom to fit"],
+    ];
+    const visible = page.locator(".tooltip:visible");
+    for (const [name, tip] of tips) {
+      await page.getByRole("button", { name, exact: true }).hover();
+      await expect(visible).toHaveText([tip]);
+      const { x, y, width, height } = (await visible.boundingBox())!;
+      expect(Math.min(x, y), tip).toBeGreaterThanOrEqual(0);
+      expect(x + width, tip).toBeLessThanOrEqual(1280);
+      expect(y + height, tip).toBeLessThanOrEqual(720);
+    }
+    await page.mouse.move(640, 400);
+    await expect(visible).toHaveCount(0);
+  });
+});
+
 test("nothing overlaps or runs off screen on small phones", async ({ page }) => {
   await setElements(page, [{ ...box, x: 60 }]);
   await page.keyboard.press("v");

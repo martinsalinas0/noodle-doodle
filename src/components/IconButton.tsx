@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Tooltip } from "./Tooltip";
 
 type IconButtonProps = {
   label: string;
@@ -32,7 +33,7 @@ export function IconButton({
       aria-expanded={expanded}
       // Unlike the plain attribute, this lets keyboard users keep their place.
       aria-disabled={disabled}
-      title={shortcut ? `${label} (${shortcut})` : label}
+      aria-description={shortcut && `Shortcut: ${shortcut}`}
       onClick={(event) => {
         if (!disabled) onClick();
         // After a pointer click, give up focus so that Space pans instead of
@@ -43,6 +44,7 @@ export function IconButton({
       <svg viewBox="0 0 24 24" aria-hidden="true">
         {children}
       </svg>
+      <Tooltip label={label} shortcut={shortcut} />
     </button>
   );
 }

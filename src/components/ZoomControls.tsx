@@ -2,6 +2,7 @@ import { zoomAt } from "../core/camera";
 import { useBoardStore } from "../store/store";
 import { IconButton } from "./IconButton";
 import { showWholeBoard } from "./showWholeBoard";
+import { Tooltip } from "./Tooltip";
 
 const ZOOM_STEP = 1.25;
 
@@ -26,13 +27,13 @@ export function ZoomControls() {
         type="button"
         className="text-button zoom-level"
         aria-label={`Zoom is ${percent}. Reset to 100%`}
-        title="Reset to 100%"
         onClick={(event) => {
           zoomTo(1);
           if (event.detail > 0) event.currentTarget.blur();
         }}
       >
-        {percent}
+        <span>{percent}</span>
+        <Tooltip label="Reset to 100%" />
       </button>
       <IconButton label="Zoom in" onClick={() => zoomTo(zoom * ZOOM_STEP)}>
         <path d="M6 12.1l12-.2M12 6l.1 12" />

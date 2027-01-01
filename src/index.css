@@ -349,7 +349,8 @@ body {
   text-align: right;
 }
 
-.dialog kbd {
+.dialog kbd,
+.tooltip kbd {
   padding: 2px 7px;
   font: 600 12px/1.5 system-ui, sans-serif;
   white-space: nowrap;
@@ -424,6 +425,79 @@ body {
     min-width: 38px;
     height: 38px;
   }
+}
+
+.icon-button,
+.zoom-level {
+  position: relative;
+}
+
+/* Keeps tooltips above the other panels. */
+:is(.toolbar, .selection-actions, .history-controls, .menu-toggle, .zoom-controls):is(
+    :hover,
+    :focus-within
+  ) {
+  z-index: 2;
+}
+
+.tooltip {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: 50%;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 9px;
+  font: 500 13px/1.5 system-ui, sans-serif;
+  color: var(--ink);
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+  background: var(--surface);
+  border: 1.5px solid var(--ink);
+  border-radius: 9px 7px 10px 8px;
+  box-shadow: 2px 3px 0 var(--shadow);
+  opacity: 0;
+  transform: translateX(-50%);
+}
+
+:is(.toolbar, .menu-toggle) .tooltip {
+  top: calc(100% + 14px);
+  bottom: auto;
+}
+
+/* Near the sides of the window, tooltips line up with their button to stay on screen. */
+.history-controls .tooltip {
+  left: 0;
+  transform: none;
+}
+
+:is(.menu-toggle, .zoom-controls) .tooltip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+button:focus-visible > .tooltip {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* Touchscreens would leave the tooltip showing after a tap. */
+@media (hover: hover) {
+  button:hover > .tooltip {
+    visibility: visible;
+    opacity: 1;
+    /* A short wait, so they don't flicker as the pointer passes by. */
+    transition:
+      opacity 100ms 200ms,
+      visibility 0s 200ms;
+  }
+}
+
+/* It would cover the menu that the button just opened. */
+button[aria-expanded="true"] > .tooltip {
+  display: none;
 }
 
 .icon-button {
