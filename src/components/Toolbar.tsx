@@ -2,8 +2,10 @@ import type { ReactNode } from "react";
 import { useBoardStore } from "../store/store";
 import { tools } from "../tools";
 import type { ToolId } from "../tools/types";
+import { IconButton } from "./IconButton";
 
 const icons: Record<ToolId, ReactNode> = {
+  select: <path d="M6.2 4.3 18.6 11.2l-5.5 1.5-2.6 5.3z" />,
   rectangle: <path d="M4.5 6.5 19.8 6l-.4 12.2-15.2-.5z" />,
   ellipse: <path d="M12.3 5.2c5 .1 8.2 3 8 7-.2 3.9-3.7 6.7-8.4 6.6-4.8-.1-8.3-3-8.1-7C4 8 7.4 5.1 12.3 5.2z" />,
   line: <path d="M4.5 18.5C9 14.8 14.5 9.8 19.5 5.5" />,
@@ -18,24 +20,15 @@ export function Toolbar() {
   return (
     <div className="toolbar" role="toolbar" aria-label="Drawing tools">
       {tools.map(({ id, label, shortcut }) => (
-        <button
+        <IconButton
           key={id}
-          type="button"
-          aria-label={label}
-          aria-pressed={id === toolId}
-          aria-keyshortcuts={shortcut}
-          title={`${label} (${shortcut})`}
-          onClick={(event) => {
-            setTool(id);
-            // After a pointer click, give up focus so that Space pans instead of
-            // pressing this button again. Keyboard clicks have a detail of 0.
-            if (event.detail > 0) event.currentTarget.blur();
-          }}
+          label={label}
+          shortcut={shortcut}
+          pressed={id === toolId}
+          onClick={() => setTool(id)}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            {icons[id]}
-          </svg>
-        </button>
+          {icons[id]}
+        </IconButton>
       ))}
     </div>
   );

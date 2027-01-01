@@ -25,7 +25,7 @@ body {
   height: 100%;
   /* We handle every touch gesture ourselves. */
   touch-action: none;
-  cursor: crosshair;
+  cursor: var(--tool-cursor, crosshair);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -38,9 +38,9 @@ body {
   cursor: grabbing;
 }
 
-.toolbar {
+.toolbar,
+.selection-actions {
   position: fixed;
-  top: max(12px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -52,7 +52,15 @@ body {
   box-shadow: 2px 3px 0 rgb(43 40 36 / 15%);
 }
 
-.toolbar button {
+.toolbar {
+  top: max(12px, env(safe-area-inset-top));
+}
+
+.selection-actions {
+  bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.icon-button {
   display: grid;
   place-items: center;
   width: 44px;
@@ -66,20 +74,20 @@ body {
   touch-action: manipulation;
 }
 
-.toolbar button:hover {
+.icon-button:hover {
   background: #f3efe6;
 }
 
-.toolbar button[aria-pressed="true"] {
+.icon-button[aria-pressed="true"] {
   background: #ffd966;
 }
 
-.toolbar button:focus-visible {
+.icon-button:focus-visible {
   outline: 2.5px solid #2563eb;
   outline-offset: 1px;
 }
 
-.toolbar svg {
+.icon-button svg {
   width: 24px;
   height: 24px;
   fill: none;

@@ -1,13 +1,11 @@
 import { getStroke } from "perfect-freehand";
 import rough from "roughjs";
 import type { Drawable, Options } from "roughjs/bin/core";
-import type { DoodleElement, Point, Vec } from "../core/types";
+import { PEN_WIDTH_SCALE } from "../core/elements";
+import { arrowHead } from "../core/geometry";
+import type { DoodleElement, Point } from "../core/types";
 
 type Painter = (ctx: CanvasRenderingContext2D) => void;
-
-const PEN_WIDTH_SCALE = 2.5;
-const ARROW_HEAD_LENGTH = 18;
-const ARROW_HEAD_ANGLE = Math.PI / 7;
 
 const generator = rough.generator();
 
@@ -51,7 +49,8 @@ function createPainter(element: DoodleElement): Painter {
       const lineOptions: Options = { ...options, fill: undefined, preserveVertices: true };
       const drawables = [generator.line(start.x, start.y, end.x, end.y, lineOptions)];
       if (element.type === "arrow") {
-        drawables.push(generator.linearPath(arrowHead(start, end), lineOptions));
+        const head = arrowHead(start, end).map(({ x, y }): [number, number] => [x, y]);
+        drawables.push(generator.linearPath(head, lineOptions));
       }
       return paintDrawables(drawables);
     }
@@ -68,17 +67,6 @@ function paintDrawables(drawables: Drawable[]): Painter {
     const canvas = rough.canvas(ctx.canvas);
     for (const drawable of drawables) canvas.draw(drawable);
   };
-}
-
-function arrowHead(start: Vec, end: Vec): [number, number][] {
-  const length = Math.hypot(end.x - start.x, end.y - start.y);
-  const angle = Math.atan2(end.y - start.y, end.x - start.x);
-  const size = Math.min(ARROW_HEAD_LENGTH, length / 2);
-  const side = (offset: number): [number, number] => [
-    end.x - size * Math.cos(angle + offset),
-    end.y - size * Math.sin(angle + offset),
-  ];
-  return [side(-ARROW_HEAD_ANGLE), [end.x, end.y], side(ARROW_HEAD_ANGLE)];
 }
 
 function paintPen(points: readonly Point[], color: string, strokeWidth: number): Painter {

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { boundsOf, constrainTo45Degrees, constrainToSquare } from "./geometry";
+import {
+  arrowHead,
+  boundsOf,
+  constrainTo45Degrees,
+  constrainToSquare,
+  distanceToPath,
+  rectContains,
+} from "./geometry";
 
 const start = { x: 100, y: 100 };
 
@@ -49,5 +56,42 @@ describe("constrainTo45Degrees", () => {
 
   it("leaves a zero-length line alone", () => {
     expect(constrainTo45Degrees(start, start)).toEqual(start);
+  });
+});
+
+describe("distanceToPath", () => {
+  const path = [
+    { x: 0, y: 0 },
+    { x: 10, y: 0 },
+    { x: 10, y: 10 },
+  ];
+  it.each([
+    [{ x: 5, y: 3 }, 3],
+    [{ x: 14, y: 8 }, 4],
+    [{ x: -3, y: -4 }, 5],
+  ])("measures from %j to the nearest segment", (point, distance) => {
+    expect(distanceToPath(point, path)).toBeCloseTo(distance);
+  });
+
+  it("handles a single point", () => {
+    expect(distanceToPath({ x: 3, y: 4 }, [{ x: 0, y: 0 }])).toBe(5);
+  });
+});
+
+describe("arrowHead", () => {
+  it("points at the end and shrinks on short arrows", () => {
+    const [left, tip, right] = arrowHead({ x: 0, y: 0 }, { x: 100, y: 0 });
+    expect(tip).toEqual({ x: 100, y: 0 });
+    expect(left.x).toBeCloseTo(right.x);
+    expect(left.y).toBeCloseTo(-right.y);
+    expect(arrowHead({ x: 0, y: 0 }, { x: 10, y: 0 })[0].x).toBeGreaterThan(5);
+  });
+});
+
+describe("rectContains", () => {
+  it("needs the whole rectangle inside", () => {
+    const outer = { x: 0, y: 0, width: 10, height: 10 };
+    expect(rectContains(outer, { x: 2, y: 2, width: 8, height: 3 })).toBe(true);
+    expect(rectContains(outer, { x: 2, y: 2, width: 9, height: 3 })).toBe(false);
   });
 });

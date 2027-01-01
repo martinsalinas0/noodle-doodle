@@ -16,10 +16,12 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
     const listeners = new AbortController();
     const { signal } = listeners;
     let gesture: Gesture | null = null;
+    let elementsAtStart = useBoardStore.getState().elements;
+    let cursorToolId = useBoardStore.getState().toolId;
 
     const getContext = (): ToolContext => {
-      const { style, setDraft, commitElement } = useBoardStore.getState();
-      return { style, setDraft, commit: commitElement };
+      const state = useBoardStore.getState();
+      return { ...state, commit: state.commitElement };
     };
 
     const toToolEvent = (event: PointerEvent): ToolEvent => {
@@ -41,7 +43,14 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
         path: samples.map(toPoint),
         shift: event.shiftKey,
         zoom: camera.zoom,
+        coarse: event.pointerType === "touch",
       };
+    };
+
+    const updateCursor = (event?: PointerEvent) => {
+      const tool = getTool(useBoardStore.getState().toolId);
+      const cursor = event && tool.getCursor?.(toToolEvent(event), getContext());
+      canvas.style.setProperty("--tool-cursor", cursor ?? (tool.getCursor ? "default" : "crosshair"));
     };
 
     const cancel = () => {
@@ -65,10 +74,12 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
       const tool = getTool(useBoardStore.getState().toolId);
       const last = toToolEvent(event);
       gesture = { tool, pointerId: event.pointerId, pointerType: event.pointerType, last };
+      elementsAtStart = useBoardStore.getState().elements;
       tool.onPointerDown(last, getContext());
     };
 
     const onPointerMove = (event: PointerEvent) => {
+      if (!gesture) updateCursor(event);
       if (gesture?.pointerId !== event.pointerId) return;
       gesture.last = toToolEvent(event);
       gesture.tool.onPointerMove(gesture.last, getContext());
@@ -79,6 +90,7 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
       const { tool } = gesture;
       gesture = null;
       tool.onPointerUp(toToolEvent(event), getContext());
+      updateCursor(event);
     };
 
     const onPointerLost = (event: PointerEvent) => {
@@ -87,8 +99,11 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
 
     const onKey = (event: KeyboardEvent) => {
       if (!gesture) return;
-      if (event.key === "Escape") cancel();
-      else if (event.key === "Shift") {
+      if (event.key === "Escape") {
+        cancel();
+        // Already used up, so it should not also clear the selection.
+        event.preventDefault();
+      } else if (event.key === "Shift") {
         // Apply or release the constraint right away, without waiting for movement.
         gesture.last = { ...gesture.last, path: [], shift: event.type === "keydown" };
         gesture.tool.onPointerMove(gesture.last, getContext());
@@ -103,7 +118,14 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
     window.addEventListener("keydown", onKey, { signal });
     window.addEventListener("keyup", onKey, { signal });
     const unsubscribe = useBoardStore.subscribe((state) => {
-      if (gesture && state.toolId !== gesture.tool.id) cancel();
+      // Edits from elsewhere, such as a Delete key press, would be overwritten by the gesture.
+      if (gesture && (state.toolId !== gesture.tool.id || state.elements !== elementsAtStart)) {
+        cancel();
+      }
+      if (state.toolId !== cursorToolId) {
+        cursorToolId = state.toolId;
+        updateCursor();
+      }
     });
 
     return () => {

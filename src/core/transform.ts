@@ -1,0 +1,163 @@
+import { createId, createLine, createPen } from "./elements";
+import { boundsOf, type Rect } from "./geometry";
+import type { DoodleElement, Vec } from "./types";
+
+type Elements = readonly DoodleElement[];
+type Ids = ReadonlySet<string>;
+
+export type ResizeHandleId = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
+export type EndpointHandleId = "start" | "end";
+export type Handle = Vec & { id: ResizeHandleId | EndpointHandleId };
+
+/** Gap between an element and its selection outline, in screen pixels. */
+export const SELECTION_PADDING = 8;
+/** Sides shorter than this many screen pixels have no room for a middle handle. */
+const MIN_SIDE_FOR_MIDDLE_HANDLE = 40;
+/** Resizing stops here instead of at zero, since a flattened element can't be stretched back. */
+const MIN_SIZE = 1;
+
+export function translateElements(elements: Elements, ids: Ids, delta: Vec): Elements {
+  return elements.map((element) =>
+    ids.has(element.id)
+      ? { ...element, x: element.x + delta.x, y: element.y + delta.y }
+      : element,
+  );
+}
+
+export function replaceElement(elements: Elements, next: DoodleElement): Elements {
+  return elements.map((element) => (element.id === next.id ? next : element));
+}
+
+export function removeElements(elements: Elements, ids: Ids): Elements {
+  return elements.filter(({ id }) => !ids.has(id));
+}
+
+/** Copies of the chosen elements, shifted by `offset`, with new ids but the same sketch. */
+export function copyElements(elements: Elements, ids: Ids, offset: number): DoodleElement[] {
+  return elements
+    .filter(({ id }) => ids.has(id))
+    .map((element) => ({
+      ...element,
+      id: createId(),
+      x: element.x + offset,
+      y: element.y + offset,
+    }));
+}
+
+/** Moves the chosen elements to one end of the stack, keeping their order among themselves. */
+export function reorderElements(elements: Elements, ids: Ids, to: "front" | "back"): Elements {
+  const chosen = elements.filter(({ id }) => ids.has(id));
+  const others = removeElements(elements, ids);
+  const next = to === "front" ? [...others, ...chosen] : [...chosen, ...others];
+  return next.every((element, index) => element === elements[index]) ? elements : next;
+}
+
+/** The handles of a selected element, in world coordinates. */
+export function getHandles(element: DoodleElement, zoom: number): Handle[] {
+  const { type, x, y, width, height } = element;
+  if (type === "line" || type === "arrow") {
+    const [start, end] = element.points;
+    return [
+      { id: "start", x: x + start.x, y: y + start.y },
+      { id: "end", x: x + end.x, y: y + end.y },
+    ];
+  }
+  // Text resizing arrives with the text tool in Phase 5.
+  if (type === "text") return [];
+
+  const gap = SELECTION_PADDING / zoom;
+  const left = x - gap;
+  const right = x + width + gap;
+  const top = y - gap;
+  const bottom = y + height + gap;
+  const middleX = x + width / 2;
+  const middleY = y + height / 2;
+  const handles: Handle[] = [];
+
+  // A perfectly flat pen stroke can only be stretched along its length.
+  if (width > 0 && height > 0) {
+    handles.push(
+      { id: "nw", x: left, y: top },
+      { id: "ne", x: right, y: top },
+      { id: "se", x: right, y: bottom },
+      { id: "sw", x: left, y: bottom },
+    );
+  }
+  const minSide = MIN_SIDE_FOR_MIDDLE_HANDLE / zoom;
+  if (height > 0 && (width === 0 || width >= minSide)) {
+    handles.push({ id: "n", x: middleX, y: top }, { id: "s", x: middleX, y: bottom });
+  }
+  if (width > 0 && (height === 0 || height >= minSide)) {
+    handles.push({ id: "w", x: left, y: middleY }, { id: "e", x: right, y: middleY });
+  }
+  return handles;
+}
+
+/**
+ * Drags a resize handle by `delta` while the opposite side stays put. Dragging past that side
+ * mirrors the element. `keepRatio` applies to corner handles only.
+ */
+export function resizeElement(
+  element: DoodleElement,
+  handle: ResizeHandleId,
+  delta: Vec,
+  keepRatio: boolean,
+): DoodleElement {
+  const { x, y, width, height } = element;
+  const anchor = {
+    x: handle.includes("w") ? x + width : x,
+    y: handle.includes("n") ? y + height : y,
+  };
+  let scaleX = 1;
+  let scaleY = 1;
+  if (handle.includes("w")) scaleX = dragScale(width, -delta.x);
+  if (handle.includes("e")) scaleX = dragScale(width, delta.x);
+  if (handle.includes("n")) scaleY = dragScale(height, -delta.y);
+  if (handle.includes("s")) scaleY = dragScale(height, delta.y);
+
+  if (keepRatio && handle.length === 2) {
+    const scale = Math.max(Math.abs(scaleX), Math.abs(scaleY));
+    scaleX = Math.sign(scaleX) * scale;
+    scaleY = Math.sign(scaleY) * scale;
+  }
+
+  const place = (point: Vec): Vec => ({
+    x: anchor.x + (point.x - anchor.x) * scaleX,
+    y: anchor.y + (point.y - anchor.y) * scaleY,
+  });
+
+  if (element.type === "pen") {
+    const points = element.points.map((point) => ({
+      ...point,
+      ...place({ x: x + point.x, y: y + point.y }),
+    }));
+    return createPen(element, points);
+  }
+  const bounds: Rect = boundsOf([place({ x, y }), place({ x: x + width, y: y + height })]);
+  return { ...element, ...bounds };
+}
+
+/** How much a side is scaled when one end moves outward by `growth`. Negative once flipped. */
+function dragScale(size: number, growth: number): number {
+  if (size === 0) return 1;
+  const next = size + growth;
+  const smallest = Math.min(MIN_SIZE, size);
+  if (Math.abs(next) >= smallest) return next / size;
+  return (next < 0 ? -smallest : smallest) / size;
+}
+
+/** Moves one end of a line or arrow to a world position. Other elements are unchanged. */
+export function moveEndpoint(
+  element: DoodleElement,
+  handle: EndpointHandleId,
+  place: (otherEnd: Vec) => Vec,
+): DoodleElement {
+  if (element.type !== "line" && element.type !== "arrow") return element;
+  const [start, end] = element.points.map((point) => ({
+    x: element.x + point.x,
+    y: element.y + point.y,
+  })) as [Vec, Vec];
+  return handle === "start"
+    ? createLine(element.type, element, place(end), end)
+    : createLine(element.type, element, start, place(start));
+}

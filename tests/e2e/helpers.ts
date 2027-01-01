@@ -11,17 +11,21 @@ async function getBoard(page: Page) {
   return page.evaluate(async () => {
     const path = "/src/store/store.ts";
     const { useBoardStore } = await import(path);
-    const { camera, elements, draft } = useBoardStore.getState();
-    return { camera, elements, draft } as {
+    const { camera, elements, draft, preview, selectedIds } = useBoardStore.getState();
+    return { camera, elements, draft, preview, selectedIds: [...selectedIds] } as {
       camera: Camera;
       elements: DoodleElement[];
       draft: DoodleElement | null;
+      preview: DoodleElement[] | null;
+      selectedIds: string[];
     };
   });
 }
 
 export const getCamera = async (page: Page) => (await getBoard(page)).camera;
 export const getElements = async (page: Page) => (await getBoard(page)).elements;
+export const getPreview = async (page: Page) => (await getBoard(page)).preview;
+export const getSelectedIds = async (page: Page) => (await getBoard(page)).selectedIds;
 export const getDraft = async (page: Page) => (await getBoard(page)).draft;
 
 export function setCamera(page: Page, camera: Camera): Promise<void> {
@@ -42,4 +46,22 @@ export async function touchscreen(page: Page) {
   const cdp = await page.context().newCDPSession(page);
   return (type: "touchStart" | "touchMove" | "touchEnd", touchPoints: Vec[]) =>
     cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+}
+
+export const pick = (page: Page, tool: string) =>
+  page.getByRole("button", { name: tool, exact: true }).click();
+
+export async function drag(page: Page, from: Vec, to: Vec) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await page.mouse.up();
+}
+
+export function setElements(page: Page, elements: DoodleElement[]): Promise<void> {
+  return page.evaluate(async (next) => {
+    const path = "/src/store/store.ts";
+    const { useBoardStore } = await import(path);
+    useBoardStore.getState().commitElements(next);
+  }, elements);
 }

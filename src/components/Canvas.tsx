@@ -18,11 +18,15 @@ export function Canvas() {
     if (!canvas || !ctx) return;
 
     const loop = createFrameLoop(() => {
-      const { camera, elements, draft } = useBoardStore.getState();
+      const state = useBoardStore.getState();
+      const { camera, draft, marquee, selectedIds } = state;
+      const elements = state.preview ?? state.elements;
       renderScene(ctx, {
         camera,
         elements,
         draft,
+        selected: elements.filter(({ id }) => selectedIds.has(id)),
+        marquee,
         size: { width: canvas.clientWidth, height: canvas.clientHeight },
         dpr: window.devicePixelRatio || 1,
       });

@@ -2,27 +2,19 @@ import { expect, test, type Page } from "@playwright/test";
 import { screenToWorld } from "../../src/core/camera";
 import type { Vec } from "../../src/core/types";
 import {
+  drag,
   expectClose,
   getCamera,
   getDraft,
   getElements,
   openBoard,
+  pick,
   setCamera,
   touchscreen,
 } from "./helpers";
 
 const TOOLS = ["Rectangle", "Ellipse", "Line", "Arrow", "Pen"];
 const START = { x: 600, y: 400 };
-
-const pick = (page: Page, tool: string) =>
-  page.getByRole("button", { name: tool, exact: true }).click();
-
-async function drag(page: Page, from: Vec, to: Vec) {
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(to.x, to.y, { steps: 6 });
-  await page.mouse.up();
-}
 
 /** Waits for a frame, then finds the dark pixels on the canvas, in screen coordinates. */
 function readInk(page: Page) {

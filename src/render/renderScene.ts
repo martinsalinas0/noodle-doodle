@@ -1,5 +1,6 @@
 import type { Camera, DoodleElement, Size } from "../core/types";
 import { drawElement } from "./drawElement";
+import { drawSelection, type SelectionScene } from "./drawSelection";
 import { drawGrid } from "./drawGrid";
 
 const BACKGROUND = "#fdfcf9";
@@ -10,7 +11,7 @@ export type Scene = {
   dpr: number;
   elements: readonly DoodleElement[];
   draft: DoodleElement | null;
-};
+} & SelectionScene;
 
 /** Matches the canvas's pixel buffer to its CSS size. Setting it clears the canvas. */
 function fitCanvas(canvas: HTMLCanvasElement, size: Size, dpr: number): void {
@@ -32,4 +33,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, scene: Scene): void {
   ctx.setTransform(scale, 0, 0, scale, -camera.x * scale, -camera.y * scale);
   for (const element of elements) drawElement(ctx, element);
   if (draft) drawElement(ctx, draft);
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawSelection(ctx, scene, camera);
 }

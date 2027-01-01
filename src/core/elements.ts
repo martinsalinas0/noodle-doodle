@@ -16,6 +16,9 @@ export const DEFAULT_STYLE: ElementStyle = {
   opacity: 1,
 };
 
+/** A pen stroke is drawn this much thicker than its strokeWidth, which it then varies. */
+export const PEN_WIDTH_SCALE = 2.5;
+
 /** Drags shorter than this many screen pixels are treated as accidental clicks. */
 const MIN_DRAG = 4;
 const MAX_SEED = 2 ** 31 - 1;
@@ -30,7 +33,7 @@ export function createSeed(random: () => number = Math.random): number {
 }
 
 /** Not crypto.randomUUID, which is missing when testing on a phone over plain http. */
-function createId(): string {
+export function createId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(12));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }

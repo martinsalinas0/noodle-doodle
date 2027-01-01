@@ -13,9 +13,27 @@ export function isTextField(target: EventTarget | null): boolean {
 export function useShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey || isTextField(event.target)) return;
-      const tool = tools.find(({ shortcut }) => shortcut === event.key.toUpperCase());
-      if (tool) useBoardStore.getState().setTool(tool.id);
+      if (event.defaultPrevented || event.altKey || isTextField(event.target)) return;
+      const board = useBoardStore.getState();
+      const key = event.key.toUpperCase();
+
+      if (event.ctrlKey || event.metaKey) {
+        if (key === "D" && !event.shiftKey) {
+          // Even with nothing selected, so the browser never offers to bookmark the page.
+          event.preventDefault();
+          if (!event.repeat) board.duplicateSelected();
+        }
+        return;
+      }
+      if (key === "DELETE" || key === "BACKSPACE") {
+        // Some browsers go back a page on Backspace, which would lose the board.
+        event.preventDefault();
+        board.deleteSelected();
+      } else if (key === "ESCAPE") board.select([]);
+      else {
+        const tool = tools.find(({ shortcut }) => shortcut === key);
+        if (tool) board.setTool(tool.id);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

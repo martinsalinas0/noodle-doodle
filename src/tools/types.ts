@@ -1,7 +1,8 @@
 import type { ElementStyle } from "../core/elements";
+import type { Rect } from "../core/geometry";
 import type { DoodleElement, Point, Vec } from "../core/types";
 
-export type ToolId = "rectangle" | "ellipse" | "line" | "arrow" | "pen";
+export type ToolId = "select" | "rectangle" | "ellipse" | "line" | "arrow" | "pen";
 
 export type ToolEvent = {
   /** Pointer position in world coordinates. */
@@ -10,14 +11,25 @@ export type ToolEvent = {
   path: readonly Point[];
   shift: boolean;
   zoom: number;
+  /** True for fingers, which need bigger targets than a mouse or stylus. */
+  coarse: boolean;
 };
 
 export type ToolContext = {
   style: ElementStyle;
+  /** The saved board. It stays the same for the whole gesture. */
+  elements: readonly DoodleElement[];
+  selectedIds: ReadonlySet<string>;
   /** Shows an unfinished element on the board without saving it. */
   setDraft: (draft: DoodleElement | null) => void;
   /** Saves a finished element and clears the draft. */
   commit: (element: DoodleElement) => void;
+  /** Shows an edited version of the whole board without saving it. */
+  setPreview: (elements: readonly DoodleElement[] | null) => void;
+  /** Saves an edited version of the whole board and clears the preview. */
+  commitElements: (elements: readonly DoodleElement[]) => void;
+  select: (ids: Iterable<string>) => void;
+  setMarquee: (marquee: Rect | null) => void;
 };
 
 export type Tool = {
@@ -29,4 +41,6 @@ export type Tool = {
   onPointerMove: (event: ToolEvent, context: ToolContext) => void;
   onPointerUp: (event: ToolEvent, context: ToolContext) => void;
   onCancel: (context: ToolContext) => void;
+  /** CSS cursor while hovering. Defaults to a crosshair. */
+  getCursor?: (event: ToolEvent, context: ToolContext) => string;
 };
