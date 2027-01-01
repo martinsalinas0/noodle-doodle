@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type FileChooser, type Page } from "@playwright/test";
 import type { Camera, DoodleElement, Vec } from "../../src/core/types";
 
 export async function openBoard(page: Page): Promise<void> {
@@ -67,4 +67,15 @@ export function setElements(page: Page, elements: DoodleElement[]): Promise<void
     const { useBoardStore } = await import(path);
     useBoardStore.setState({ elements: next, history: { past: [], future: [] } });
   }, elements);
+}
+
+/** Does something that opens the file picker, and returns the picker. */
+export async function openFilePicker(page: Page, open: () => Promise<void>): Promise<FileChooser> {
+  // Listening takes a moment to start. Without waiting, a slow computer can miss the picker.
+  page.on("filechooser", () => {});
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), open()]);
+  return chooser;
 }

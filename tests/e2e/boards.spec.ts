@@ -9,7 +9,7 @@ import {
   DEFAULT_STYLE,
 } from "../../src/core/elements";
 import type { DoodleElement } from "../../src/core/types";
-import { getCamera, getElements, getSelectedIds, openBoard, setCamera, setElements } from "./helpers";
+import { getCamera, getElements, getSelectedIds, openBoard, openFilePicker, setCamera, setElements } from "./helpers";
 
 const identity = createIdentity(DEFAULT_STYLE);
 const box: DoodleElement = {
@@ -53,10 +53,9 @@ const makePng = async (page: Page, width = 200, height = 100): Promise<Buffer> =
   return Buffer.from(data, "base64");
 };
 const addPicture = async (page: Page, buffer: Buffer, name = "a.png", mimeType = "image/png") => {
-  const [chooser] = await Promise.all([
-    page.waitForEvent("filechooser"),
+  const chooser = await openFilePicker(page, () =>
     page.getByRole("button", { name: "Add picture" }).click(),
-  ]);
+  );
   await chooser.setFiles({ name, mimeType, buffer });
 };
 const pixel = (page: Page, x: number, y: number) =>

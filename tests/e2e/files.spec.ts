@@ -15,6 +15,7 @@ import {
   getCamera,
   getElements,
   openBoard,
+  openFilePicker,
   setCamera,
   setElements,
 } from "./helpers";
@@ -299,10 +300,7 @@ test("files and help have shortcuts, except while typing or in a dialog", async 
     page.keyboard.press("ControlOrMeta+s"),
   ]);
   expect(file.suggestedFilename()).toBe("noodle-doodle.json");
-  const [chooser] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    page.keyboard.press("ControlOrMeta+o"),
-  ]);
+  const chooser = await openFilePicker(page, () => page.keyboard.press("ControlOrMeta+o"));
   await chooser.setFiles(await file.path());
   await expect.poll(async () => (await getElements(page)).length).toBe(board.length + 1);
 });
