@@ -1,7 +1,7 @@
 import { getStroke } from "perfect-freehand";
 import rough from "roughjs";
 import type { Drawable, Options } from "roughjs/bin/core";
-import { PEN_WIDTH_SCALE } from "../core/elements";
+import { FILL_GAP, PEN_WIDTH_SCALE } from "../core/elements";
 import { arrowHead } from "../core/geometry";
 import { themeColor, type Theme } from "../core/theme";
 import type { DoodleElement, Point } from "../core/types";
@@ -9,8 +9,7 @@ import { paintText } from "./textLayout";
 
 type Painter = (ctx: CanvasRenderingContext2D) => void;
 
-/** Spacing and thickness of the fill's pencil lines. Fixed, so thick outlines don't thin it. */
-const FILL_GAP = 6;
+/** Thickness of the fill's pencil lines. Fixed, so thick outlines don't change it. */
 const FILL_WEIGHT = 3;
 
 const generator = rough.generator();

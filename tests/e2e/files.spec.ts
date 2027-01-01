@@ -155,11 +155,17 @@ test("exporting and importing gives an identical board, and can be undone", asyn
 test("bad files are refused and leave the board alone", async ({ page }) => {
   await setElements(page, board);
   const damaged = JSON.stringify({ version: 1, elements: [board[0], { ...board[1], x: null }] });
+  const gigantic = JSON.stringify({
+    version: 1,
+    elements: ["a", "b"].map((id) => ({ ...board[0], id, width: 1e6, height: 1e6 })),
+  });
   for (const [name, content, reason] of [
     ["notes.json", "not json", "isn't a JSON file"],
     ["package.json", '{"name":"x"}', "isn't a Noodle Doodle board"],
     ["future.json", '{"version":9,"elements":[]}', "different version"],
     ["damaged.json", damaged, "item 2 is damaged"],
+    ["gigantic.json", gigantic, "too big to draw"],
+    ["long.json", " ".repeat(20_000_001), "file is too large"],
   ] as const) {
     await importFile(page, name, content);
     const notice = page.getByRole("alert");

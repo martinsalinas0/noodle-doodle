@@ -1,3 +1,4 @@
+import { FILL_GAP, hasFill } from "./elements";
 import type { BaseElement, Camera, DoodleElement, DoodleFile, Point } from "./types";
 
 export type ParsedBoard =
@@ -9,6 +10,12 @@ export type ParsedBoard =
 const MAX_POSITION = 1e7;
 const MAX_SIZE = 1e6;
 const MAX_STROKE_WIDTH = 1000;
+
+/** In bytes. Several times more than a browser can autosave. */
+export const MAX_FILE_SIZE = 20_000_000;
+/** In roughly the number of lines to draw. About 8,000 filled shapes of an ordinary size. */
+const MAX_DRAWING_WORK = 500_000;
+const WORK_PER_ELEMENT = 10;
 
 export function serializeBoard(elements: readonly DoodleElement[]): string {
   const file: DoodleFile = { version: 1, elements: [...elements] };
@@ -41,6 +48,27 @@ export function parseBoard(text: string): ParsedBoard {
     elements.push(element);
   }
   return { ok: true, elements };
+}
+
+/**
+ * Reads a board file from outside. Unlike a saved board, which must always open again, it is
+ * refused if drawing it would freeze the page.
+ */
+export function parseImportedBoard(text: string): ParsedBoard {
+  const board = parseBoard(text);
+  if (!board.ok) return board;
+  const work = board.elements.reduce((total, element) => total + drawingWork(element), 0);
+  return work > MAX_DRAWING_WORK ? { ok: false, error: "it's too big to draw" } : board;
+}
+
+function drawingWork(element: DoodleElement): number {
+  let work = WORK_PER_ELEMENT;
+  if (element.type === "pen") work += element.points.length;
+  if (element.type === "text") work += element.text.length;
+  if (hasFill(element.type) && element.fillColor !== null) {
+    work += (element.width + element.height) / FILL_GAP;
+  }
+  return work;
 }
 
 export function parseCamera(text: string, minZoom: number, maxZoom: number): Camera | null {

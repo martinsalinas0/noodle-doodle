@@ -19,6 +19,9 @@ export const DEFAULT_STYLE: ElementStyle = {
 /** A pen stroke is drawn this much thicker than its strokeWidth, which it then varies. */
 export const PEN_WIDTH_SCALE = 2.5;
 
+/** Distance between the pencil lines of a fill. */
+export const FILL_GAP = 6;
+
 /**
  * Distance between lines of text, as a multiple of the font size. Patrick Hand's letters need
  * about 1.36. Any less and they would spill out of the text editor.

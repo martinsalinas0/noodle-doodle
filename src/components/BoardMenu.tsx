@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fitCamera } from "../core/camera";
 import { exportBounds } from "../core/export";
-import { parseBoard, serializeBoard } from "../core/serialize";
+import { MAX_FILE_SIZE, parseImportedBoard, serializeBoard } from "../core/serialize";
 import { THEME_CHOICES } from "../core/theme";
 import { exportPng } from "../render/exportPng";
 import { useBoardStore } from "../store/store";
@@ -168,10 +168,11 @@ function exportFile(): void {
 
 async function importFile(file: File): Promise<void> {
   const { setNotice } = useBoardStore.getState();
-  const board = await file.text().then(parseBoard, () => ({
-    ok: false as const,
-    error: "it couldn't be opened",
-  }));
+  const refuse = (error: string) => ({ ok: false as const, error });
+  const board =
+    file.size > MAX_FILE_SIZE
+      ? refuse("the file is too large")
+      : await file.text().then(parseImportedBoard, () => refuse("it couldn't be opened"));
   if (!board.ok) {
     setNotice(`“${file.name}” wasn't imported because ${board.error}. Your board hasn't changed.`);
     return;

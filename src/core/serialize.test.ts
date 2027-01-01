@@ -7,7 +7,7 @@ import {
   createText,
   DEFAULT_STYLE,
 } from "./elements";
-import { parseBoard, parseCamera, serializeBoard } from "./serialize";
+import { parseBoard, parseCamera, parseImportedBoard, serializeBoard } from "./serialize";
 import type { DoodleElement } from "./types";
 
 const create = () => createIdentity(DEFAULT_STYLE);
@@ -65,6 +65,31 @@ describe("board files", () => {
     const result = parseBoard(file);
     expect(result.ok).toBe(false);
     expect("error" in result && result.error).toBeTruthy();
+  });
+});
+
+describe("parseImportedBoard", () => {
+  const many = (count: number, element: DoodleElement) =>
+    serializeBoard(Array.from({ length: count }, (_, i) => ({ ...element, id: `${i}` })));
+  const ordinary = { ...box, width: 200, height: 100 };
+  const gigantic = { ...box, width: 1e6, height: 1e6 };
+
+  it("accepts large ordinary boards and refuses damaged ones", () => {
+    expect(parseImportedBoard(many(5000, ordinary)).ok).toBe(true);
+    expect(parseImportedBoard("{}").ok).toBe(false);
+  });
+
+  it.each([
+    ["many gigantic fills", many(2, gigantic)],
+    ["far too many elements", many(60_000, { ...ordinary, fillColor: null })],
+    ["endless text", many(1, { ...text, text: "x".repeat(600_000) })],
+  ])("refuses %s, which a saved board may still have", (_name, file) => {
+    expect(parseImportedBoard(file)).toEqual({ ok: false, error: "it's too big to draw" });
+    expect(parseBoard(file).ok).toBe(true);
+  });
+
+  it("doesn't count the size of hollow shapes", () => {
+    expect(parseImportedBoard(many(50, { ...gigantic, fillColor: null })).ok).toBe(true);
   });
 });
 
