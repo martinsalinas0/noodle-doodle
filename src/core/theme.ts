@@ -10,11 +10,13 @@ export const THEME_CHOICES: readonly { value: ThemeChoice; label: string }[] = [
   { value: "dark", label: "Dark" },
 ];
 
-export const BOARD_COLORS: Record<Theme, { background: string; dots: string; selection: string }> =
-  {
-    light: { background: "#fdfcf9", dots: "#c9c5bd", selection: "#2563eb" },
-    dark: { background: "#1d1c1a", dots: "#4b4842", selection: "#7aa7ff" },
-  };
+export const BOARD_COLORS: Record<
+  Theme,
+  { background: string; dots: string; selection: string; guide: string }
+> = {
+  light: { background: "#fdfcf9", dots: "#c9c5bd", selection: "#2563eb", guide: "#e0457b" },
+  dark: { background: "#1d1c1a", dots: "#4b4842", selection: "#7aa7ff", guide: "#ff85ab" },
+};
 
 const darkColors = new Map(
   [...STROKE_COLORS, ...FILL_COLORS].map(({ value, dark }) => [value.toLowerCase(), dark]),

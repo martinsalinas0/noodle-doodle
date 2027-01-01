@@ -59,7 +59,7 @@ test("help lists the shortcuts, and zoom buttons work", async ({ page }) => {
   await page.getByRole("button", { name: "Board menu" }).click();
   await page.getByRole("button", { name: "Keyboard shortcuts" }).click();
   const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
-  await expect(help.getByRole("row")).toHaveCount(16);
+  await expect(help.getByRole("row")).toHaveCount(26);
   await page.keyboard.press("Escape");
   await expect(help).toBeHidden();
 

@@ -6,7 +6,7 @@ type Swatch = {
   dark: string;
 };
 
-/** Fixed choices rather than a free picker, so that each has a dark theme counterpart. */
+/** Each has a dark theme counterpart. Custom colors look the same in both themes. */
 export const STROKE_COLORS: readonly Swatch[] = [
   { name: "Ink", value: "#1f1d1a", dark: "#ece7dd" },
   { name: "Red", value: "#d13f36", dark: "#ff7f76" },
@@ -28,6 +28,12 @@ export const STROKE_WIDTHS = [
   { name: "Thin", value: 2 },
   { name: "Medium", value: 4 },
   { name: "Thick", value: 7 },
+] as const;
+
+export const STROKE_STYLES = [
+  { name: "Solid", value: "solid" },
+  { name: "Dashed", value: "dashed" },
+  { name: "Dotted", value: "dotted" },
 ] as const;
 
 export const FONT_SIZES = [16, 20, 28, 40, 56, 80] as const;

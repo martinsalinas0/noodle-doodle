@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { withLabels } from "../core/attachments";
 import { MAX_FILE_SIZE, parseImportedBoard, serializeBoard } from "../core/serialize";
 import { THEME_CHOICES } from "../core/theme";
 import { exportPng } from "../render/exportPng";
+import { exportSvg } from "../render/exportSvg";
+import { getPictureData } from "../render/pictures";
 import { useBoardStore } from "../store/store";
+import { adoptPictures } from "./addImages";
+import { BoardsDialog } from "./BoardsDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { HelpDialog } from "./HelpDialog";
 import { IconButton } from "./IconButton";
@@ -17,7 +22,14 @@ export function BoardMenu() {
   const [isOpen, setIsOpen] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [isBoardsOpen, setIsBoardsOpen] = useState(false);
   const [transparent, setTransparent] = useState(false);
+  const [onlySelected, setOnlySelected] = useState(false);
+  const hasSelection = useBoardStore((state) => state.selectedIds.size > 0);
+  const boardName = useBoardStore(
+    (state) => state.boards.find(({ id }) => id === state.boardId)?.name,
+  );
+  const options = { transparent, onlySelected: onlySelected && hasSelection };
   const menuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -59,10 +71,27 @@ export function BoardMenu() {
           <button
             type="button"
             className="text-button"
+            onClick={choose(() => setIsBoardsOpen(true))}
+          >
+            Boards…
+            <span className="current-board">{boardName}</span>
+          </button>
+          <hr />
+          <button
+            type="button"
+            className="text-button"
             disabled={isEmpty}
-            onClick={choose(() => void savePicture(transparent))}
+            onClick={choose(() => void savePicture("png", options))}
           >
             Save picture (PNG)
+          </button>
+          <button
+            type="button"
+            className="text-button"
+            disabled={isEmpty}
+            onClick={choose(() => void savePicture("svg", options))}
+          >
+            Save sharp picture (SVG)
           </button>
           <label>
             <input
@@ -72,12 +101,21 @@ export function BoardMenu() {
             />
             Transparent background
           </label>
+          <label data-disabled={!hasSelection}>
+            <input
+              type="checkbox"
+              disabled={!hasSelection}
+              checked={onlySelected && hasSelection}
+              onChange={(event) => setOnlySelected(event.target.checked)}
+            />
+            Only what’s selected
+          </label>
           <hr />
           <button
             type="button"
             className="text-button"
             disabled={isEmpty}
-            onClick={choose(exportFile)}
+            onClick={choose(() => void exportFile())}
           >
             Export board file
           </button>
@@ -138,6 +176,7 @@ export function BoardMenu() {
         }}
       />
 
+      {isBoardsOpen && <BoardsDialog onClose={() => setIsBoardsOpen(false)} />}
       {isHelpOpen && <HelpDialog onClose={() => setIsHelpOpen(false)} />}
       {isConfirming && (
         <ConfirmDialog
@@ -152,17 +191,34 @@ export function BoardMenu() {
   );
 }
 
-async function savePicture(transparent: boolean): Promise<void> {
-  const { elements, setNotice } = useBoardStore.getState();
-  const picture = await exportPng(elements, { transparent });
-  if (picture) download(picture, `${FILE_NAME}.png`);
+type PictureOptions = { transparent: boolean; onlySelected: boolean };
+
+async function savePicture(
+  format: "png" | "svg",
+  { transparent, onlySelected }: PictureOptions,
+): Promise<void> {
+  const { elements, selectedIds, setNotice } = useBoardStore.getState();
+  const ids = withLabels(elements, selectedIds);
+  const chosen = onlySelected ? elements.filter(({ id }) => ids.has(id)) : elements;
+  const save = format === "png" ? exportPng : exportSvg;
+  const picture = await save(chosen, { transparent }).catch(() => null);
+  if (picture) download(picture, `${FILE_NAME}.${format}`);
   else setNotice("The picture couldn't be made. The board may be too large for this browser.");
 }
 
-function exportFile(): void {
-  const { elements } = useBoardStore.getState();
-  const file = new Blob([serializeBoard(elements)], { type: "application/json" });
-  download(file, `${FILE_NAME}.json`);
+async function exportFile(): Promise<void> {
+  const { elements, setNotice } = useBoardStore.getState();
+  const images = await getPictureData(elements);
+  const text = serializeBoard(elements, images);
+  download(new Blob([text], { type: "application/json" }), `${FILE_NAME}.json`);
+
+  const isIncomplete = elements.some(
+    (element) => element.type === "image" && !images.has(element.imageId),
+  );
+  if (isIncomplete) setNotice("Some pictures couldn't be found, so they aren't in the file.");
+  else if (text.length > MAX_FILE_SIZE) {
+    setNotice("This file is too large to import again. Try splitting the board in two.");
+  }
 }
 
 async function importFile(file: File): Promise<void> {
@@ -177,10 +233,25 @@ async function importFile(file: File): Promise<void> {
     return;
   }
 
-  const { commitElements, select } = useBoardStore.getState();
-  setNotice(null);
+  const { boardId } = useBoardStore.getState();
+  let adopted;
+  try {
+    adopted = await adoptPictures(board.elements, board.images);
+  } catch {
+    setNotice(
+      `“${file.name}” wasn't imported because one of its pictures is damaged. ` +
+        "Your board hasn't changed.",
+    );
+    return;
+  }
+  const { commitElements, select, ...state } = useBoardStore.getState();
+  // Another board may have been opened in the meantime.
+  if (state.boardId !== boardId) return;
+  setNotice(
+    adopted.isSaved ? null : "The pictures can't be saved in this browser. Keep the file.",
+  );
   select([]);
-  commitElements(board.elements);
+  commitElements(adopted.elements);
   showWholeBoard();
 }
 

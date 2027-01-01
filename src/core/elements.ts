@@ -1,9 +1,9 @@
-import { boundsOf } from "./geometry";
+import { boundsOf, type Rect } from "./geometry";
 import type { BaseElement, DoodleElement, Point, TextElement, Vec } from "./types";
 
 export type ElementStyle = Pick<
   BaseElement,
-  "strokeColor" | "fillColor" | "fillStyle" | "strokeWidth" | "opacity"
+  "strokeColor" | "fillColor" | "fillStyle" | "strokeWidth" | "strokeStyle" | "opacity"
 >;
 
 /** Every choice in the style panel. Only text elements have a font size. */
@@ -17,6 +17,7 @@ export const DEFAULT_STYLE: StyleChoices = {
   fillColor: null,
   fillStyle: "sketchy",
   strokeWidth: 2,
+  strokeStyle: "solid",
   opacity: 1,
   fontSize: 28,
 };
@@ -39,12 +40,13 @@ const MAX_SEED = 2 ** 31 - 1;
 
 export function createIdentity(style: ElementStyle): ElementIdentity {
   // Picked one by one, since the style may hold choices that only matter to some elements.
-  const { strokeColor, fillColor, fillStyle, strokeWidth, opacity } = style;
+  const { strokeColor, fillColor, fillStyle, strokeWidth, strokeStyle, opacity } = style;
   return {
     strokeColor,
     fillColor,
     fillStyle,
     strokeWidth,
+    strokeStyle,
     opacity,
     id: createId(),
     seed: createSeed(),
@@ -63,7 +65,7 @@ export function createId(): string {
 }
 
 export function createBox(
-  type: "rectangle" | "ellipse",
+  type: "rectangle" | "ellipse" | "diamond",
   identity: ElementIdentity,
   start: Vec,
   end: Vec,
@@ -96,6 +98,10 @@ export function createPen(identity: ElementIdentity, worldPoints: readonly Point
   };
 }
 
+export function createImage(identity: ElementIdentity, imageId: string, bounds: Rect): DoodleElement {
+  return { ...identity, type: "image", ...bounds, imageId };
+}
+
 /** Empty text whose first line is centered on `position`. Its width is set once it is typed. */
 export function createText(
   identity: ElementIdentity,
@@ -117,13 +123,15 @@ export function createText(
 
 /** Whether the fill color makes any difference to this type of element. */
 export function hasFill(type: DoodleElement["type"]): boolean {
-  return type === "rectangle" || type === "ellipse";
+  return type === "rectangle" || type === "ellipse" || type === "diamond";
 }
 
 /** Whether a style choice makes any difference to this type of element. */
 export function appliesTo(key: keyof StyleChoices, type: DoodleElement["type"]): boolean {
   if (key === "fillColor" || key === "fillStyle") return hasFill(type);
-  if (key === "strokeWidth") return type !== "text";
+  if (key === "strokeColor") return type !== "image";
+  if (key === "strokeWidth") return type !== "text" && type !== "image";
+  if (key === "strokeStyle") return hasFill(type) || type === "line" || type === "arrow";
   if (key === "fontSize") return type === "text";
   return true;
 }
@@ -152,6 +160,6 @@ function relativeTo(origin: Vec, point: Point): Point {
 export function isAccidental(element: DoodleElement, zoom: number): boolean {
   const { type, width, height } = element;
   if (type === "pen") return false;
-  const isFlatBox = (type === "rectangle" || type === "ellipse") && (width === 0 || height === 0);
+  const isFlatBox = hasFill(type) && (width === 0 || height === 0);
   return isFlatBox || Math.hypot(width, height) * zoom < MIN_DRAG;
 }

@@ -106,7 +106,8 @@ test("dragging moves the whole selection, at any zoom", async ({ page }) => {
   expectBounds(await byId(page, "arrow"), 240, 420, 200, 100);
   expect(await byId(page, "over")).toEqual(over);
 
-  // An unselected element can be dragged in one go.
+  // An unselected element can be dragged in one go. Alone, so it has nothing to snap to.
+  await setElements(page, [over]);
   await setCamera(page, { x: 0, y: 0, zoom: 0.5 });
   await drag(page, { x: 375, y: 160 }, { x: 395, y: 180 });
   expect(await getSelectedIds(page)).toEqual(["over"]);

@@ -1,12 +1,21 @@
 import { useEffect } from "react";
 import { useBoardStore } from "../store/store";
 import { tools } from "../tools";
+import { ADD_IMAGE_SHORTCUT, chooseImage } from "./addImages";
+
+const NUDGES = {
+  ARROWLEFT: { x: -1, y: 0 },
+  ARROWRIGHT: { x: 1, y: 0 },
+  ARROWUP: { x: 0, y: -1 },
+  ARROWDOWN: { x: 0, y: 1 },
+};
+const BIG_NUDGE = 10;
 
 /** True where letter keys should type instead of triggering shortcuts. */
 export function isTextField(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
-    (target.isContentEditable || target.closest("input, textarea, select") !== null)
+    (target.isContentEditable || target.closest("input:not([type=color], [type=checkbox]), textarea, select") !== null)
   );
 }
 
@@ -23,6 +32,13 @@ export function useShortcuts(): void {
           // Even with nothing selected, so the browser never offers to bookmark the page.
           event.preventDefault();
           if (!event.repeat) board.duplicateSelected();
+        } else if (key === "A") {
+          event.preventDefault();
+          board.selectAll();
+        } else if (key === "G") {
+          event.preventDefault();
+          if (event.shiftKey) board.ungroupSelected();
+          else board.groupSelected();
         } else if (key === "Z") {
           event.preventDefault();
           if (event.shiftKey) board.redo();
@@ -35,6 +51,13 @@ export function useShortcuts(): void {
         event.preventDefault();
         board.deleteSelected();
       } else if (key === "ESCAPE") board.select([]);
+      else if (key in NUDGES) {
+        if (board.selectedIds.size === 0) return;
+        event.preventDefault();
+        const { x, y } = NUDGES[key as keyof typeof NUDGES];
+        const distance = event.shiftKey ? BIG_NUDGE : 1;
+        board.nudgeSelected({ x: x * distance, y: y * distance });
+      } else if (key === ADD_IMAGE_SHORTCUT) chooseImage();
       else {
         const tool = tools.find(({ shortcut }) => shortcut === key);
         if (tool) board.setTool(tool.id);

@@ -11,6 +11,7 @@ const MAX_SIDE = 16384;
 export function visualBounds(element: DoodleElement): Rect {
   const { type, x, y, width, height, strokeWidth } = element;
   if (type === "pen") return expandRect(element, (strokeWidth * PEN_WIDTH_SCALE) / 2);
+  if (type === "image") return expandRect(element, 1);
   if (type === "text") return expandRect(element, element.fontSize / 4);
 
   // Sketchy lines wander off course, and long ones also bend.

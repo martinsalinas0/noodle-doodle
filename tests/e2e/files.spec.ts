@@ -165,7 +165,7 @@ test("bad files are refused and leave the board alone", async ({ page }) => {
     ["future.json", '{"version":9,"elements":[]}', "different version"],
     ["damaged.json", damaged, "item 2 is damaged"],
     ["gigantic.json", gigantic, "too big to draw"],
-    ["long.json", " ".repeat(20_000_001), "file is too large"],
+    ["long.json", " ".repeat(40_000_001), "file is too large"],
   ] as const) {
     await importFile(page, name, content);
     const notice = page.getByRole("alert");

@@ -1,9 +1,26 @@
 import type { StyleChoices } from "../core/elements";
 import type { Rect } from "../core/geometry";
+import type { Guide } from "../core/snap";
 import type { FitText } from "../core/transform";
 import type { DoodleElement, Point, TextElement, Vec } from "../core/types";
 
-export type ToolId = "select" | "rectangle" | "ellipse" | "line" | "arrow" | "pen" | "text";
+export type ToolId =
+  | "select"
+  | "rectangle"
+  | "ellipse"
+  | "diamond"
+  | "line"
+  | "arrow"
+  | "pen"
+  | "text"
+  | "eraser";
+
+/** What the canvas points out while something is being dragged. */
+export type Hints = {
+  /** Elements that an arrow would attach to. */
+  targetIds: readonly string[];
+  guides: readonly Guide[];
+};
 
 export type ToolEvent = {
   /** Pointer position in world coordinates. */
@@ -11,6 +28,8 @@ export type ToolEvent = {
   /** Every position since the last event, including `world`. Browsers batch fast movement. */
   path: readonly Point[];
   shift: boolean;
+  /** True while Ctrl or Cmd is held, which turns off snapping and attaching. */
+  free: boolean;
   zoom: number;
   /** True for fingers, which need bigger targets than a mouse or stylus. */
   coarse: boolean;
@@ -33,6 +52,10 @@ export type ToolContext = {
   commitElements: (elements: readonly DoodleElement[]) => void;
   select: (ids: Iterable<string>) => void;
   setMarquee: (marquee: Rect | null) => void;
+  /** Stays until it is replaced, or the gesture is saved or canceled. */
+  setHints: (hints: Hints) => void;
+  /** The part of the board that is on screen. */
+  getView: () => Rect;
   /** Opens the text editor on new or existing text. */
   editText: (element: TextElement) => void;
   /** Measures text, which needs a browser, so tools can't do it themselves. */

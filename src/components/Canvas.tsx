@@ -1,8 +1,10 @@
 import { useEffect, useRef } from "react";
 import { createFrameLoop } from "../render/frameLoop";
+import { onPictureReady } from "../render/pictures";
 import { renderScene } from "../render/renderScene";
 import { useBoardStore } from "../store/store";
 import { TextEditor } from "./TextEditor";
+import { useClipboard } from "./useClipboard";
 import { usePanZoom } from "./usePanZoom";
 import { useTool } from "./useTool";
 
@@ -11,6 +13,7 @@ export function Canvas() {
   // Order matters: panning claims its pointer events before the tool sees them.
   usePanZoom(canvasRef);
   useTool(canvasRef);
+  useClipboard(canvasRef);
 
   // Drawing subscribes to the store directly, so camera moves and strokes never re-render React.
   useEffect(() => {
@@ -20,7 +23,7 @@ export function Canvas() {
 
     const loop = createFrameLoop(() => {
       const state = useBoardStore.getState();
-      const { camera, draft, marquee, selectedIds, editingText, theme } = state;
+      const { camera, draft, marquee, selectedIds, editingText, theme, hints } = state;
       // The editor shows this text instead.
       const elements = (state.preview ?? state.elements).filter(({ id }) => id !== editingText?.id);
       renderScene(ctx, {
@@ -30,6 +33,8 @@ export function Canvas() {
         draft,
         selected: elements.filter(({ id }) => selectedIds.has(id)),
         marquee,
+        targets: elements.filter(({ id }) => hints.targetIds.includes(id)),
+        guides: hints.guides,
         size: { width: canvas.clientWidth, height: canvas.clientHeight },
         dpr: window.devicePixelRatio || 1,
       });
@@ -42,12 +47,14 @@ export function Canvas() {
     // Text drawn before the font arrived needs drawing again.
     document.fonts.addEventListener("loadingdone", loop.request, { signal: listeners.signal });
     const unsubscribe = useBoardStore.subscribe(loop.request);
+    const stopWaiting = onPictureReady(loop.request);
     loop.request();
 
     return () => {
       listeners.abort();
       resizeObserver.disconnect();
       unsubscribe();
+      stopWaiting();
       loop.stop();
     };
   }, []);

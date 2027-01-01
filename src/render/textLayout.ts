@@ -1,5 +1,5 @@
 import { TEXT_LINE_HEIGHT } from "../core/elements";
-import type { TextElement } from "../core/types";
+import type { DoodleElement, TextElement } from "../core/types";
 
 export const TEXT_FONT_FAMILY = '"Patrick Hand", "Comic Sans MS", cursive';
 
@@ -25,6 +25,13 @@ export function loadTextFont(): void {
   document.fonts.load(textFont(16)).catch(() => {});
 }
 
+/** Waits for the parts of the font that the text on a board needs, and returns that text. */
+export async function loadFontFor(elements: readonly DoodleElement[]): Promise<string> {
+  const text = elements.map((element) => (element.type === "text" ? element.text : "")).join("");
+  if (text) await document.fonts.load(textFont(16), text).catch(() => {});
+  return text;
+}
+
 /** Sets the size of a text element to hold its text. */
 export function fitText(element: TextElement): TextElement {
   const { fontSize, wrapWidth, minHeight = 0 } = element;
@@ -36,14 +43,23 @@ export function fitText(element: TextElement): TextElement {
   };
 }
 
-/** Draws text at (0, 0), placing each line exactly where the browser would in a textarea. */
-export function paintText(ctx: CanvasRenderingContext2D, element: TextElement): void {
-  const { fontSize } = element;
-  ctx.font = textFont(fontSize);
-  ctx.textBaseline = "alphabetic";
+export type TextLine = { text: string; x: number; y: number };
+
+/**
+ * Where each line of text goes relative to the element, measured to the left end of its
+ * baseline. Exactly where the browser would place it in a textarea.
+ */
+export function layoutLines(element: TextElement): TextLine[] {
+  const { fontSize, width, containerId } = element;
   const baseline = getBaseline(fontSize);
-  getLines(element).forEach((line, index) => {
-    ctx.fillText(line, 0, baseline + index * fontSize * TEXT_LINE_HEIGHT);
+  return getLines(element).map((line, index) => {
+    // Like the browser, ignores the spaces that a line was wrapped at.
+    const text = containerId === undefined ? line : line.trimEnd();
+    return {
+      text,
+      x: containerId === undefined ? 0 : (width - measureWidth(text, fontSize)) / 2,
+      y: baseline + index * fontSize * TEXT_LINE_HEIGHT,
+    };
   });
 }
 

@@ -1,8 +1,17 @@
-import { useState, type ReactNode } from "react";
-import { appliesTo, hasFill, type StyleChoices } from "../core/elements";
-import { FILL_COLORS, FONT_SIZES, OPACITIES, STROKE_COLORS, STROKE_WIDTHS } from "../core/palette";
+import { useRef, useState, type ReactNode } from "react";
+import { withLabels } from "../core/attachments";
+import { appliesTo, type StyleChoices } from "../core/elements";
+import {
+  FILL_COLORS,
+  FONT_SIZES,
+  OPACITIES,
+  STROKE_COLORS,
+  STROKE_STYLES,
+  STROKE_WIDTHS,
+} from "../core/palette";
 import { themeColor } from "../core/theme";
 import type { DoodleElement } from "../core/types";
+import { finishTyping } from "../store/finishTyping";
 import { useBoardStore } from "../store/store";
 import { IconButton } from "./IconButton";
 
@@ -19,18 +28,27 @@ export function StylePanel() {
   const [isOpen, setIsOpen] = useState(false);
 
   const targets = editingText ? [editingText] : elements.filter(({ id }) => selectedIds.has(id));
-  if (toolId === "select" && targets.length === 0) return null;
+  // Changes to these also reach the text inside selected shapes.
+  const labelIds = editingText ? new Set() : withLabels(elements, selectedIds);
+  const labels = elements.filter(({ id }) => labelIds.has(id) && !selectedIds.has(id));
+  /** Each picking session of a custom color is undone as one change. */
+  const pickCount = useRef(0);
+  const isDrawing = toolId !== "select" && toolId !== "eraser";
+  if (!isDrawing && targets.length === 0) return null;
 
-  const types: DoodleElement["type"][] =
-    targets.length > 0 ? targets.map(({ type }) => type) : toolId === "select" ? [] : [toolId];
+  const defaultType = isDrawing && targets.length === 0 ? toolId : null;
+  const targetsFor = (key: keyof StyleChoices): DoodleElement[] =>
+    [...targets, ...(key === "fontSize" || key === "opacity" ? labels : [])].filter(({ type }) =>
+      appliesTo(key, type),
+    );
+  const isOffered = (key: keyof StyleChoices) =>
+    defaultType ? appliesTo(key, defaultType) : targetsFor(key).length > 0;
   /** What the targets that have this kind of style use now. */
   const valuesOf = <K extends keyof StyleChoices>(key: K): StyleChoices[K][] =>
-    targets.length === 0
+    defaultType
       ? [defaults[key]]
-      : targets
-          .filter(({ type }) => appliesTo(key, type))
-          .map((target) => (target as unknown as StyleChoices)[key]);
-  const isFilled = types.some(hasFill) && valuesOf("fillColor").some((color) => color !== null);
+      : targetsFor(key).map((target) => (target as unknown as StyleChoices)[key]);
+  const isFilled = valuesOf("fillColor").some((color) => color !== null);
   const [firstColor] = valuesOf("strokeColor");
 
   const option = <K extends keyof StyleChoices>(
@@ -52,6 +70,39 @@ export function StylePanel() {
       {children}
     </button>
   );
+  const customColor = (
+    key: "strokeColor" | "fillColor",
+    palette: readonly { value: string }[],
+    label: string,
+  ) => {
+    const [color] = valuesOf(key);
+    const isCustom =
+      typeof color === "string" &&
+      !palette.some(({ value }) => value === color) &&
+      valuesOf(key).every((current) => current === color);
+    return (
+      <label className="style-option custom-color" title={label} data-active={isCustom}>
+        <span
+          className="swatch swatch-custom"
+          style={isCustom ? { background: color } : undefined}
+        />
+        <input
+          type="color"
+          aria-label={label}
+          value={color ?? palette[0]?.value}
+          onClick={() => pickCount.current++}
+          onChange={(event) =>
+            applyStyle({ [key]: event.target.value }, `${key} ${pickCount.current}`)
+          }
+          onBlur={(event) => {
+            const isStillHere = document.activeElement === event.currentTarget;
+            const isEditor = event.relatedTarget?.matches(".text-editor");
+            if (editingText && !isStillHere && !isEditor) finishTyping();
+          }}
+        />
+      </label>
+    );
+  };
   const swatch = (color: string) => (
     <span className="swatch" style={{ background: themeColor(color, theme) }} />
   );
@@ -65,17 +116,21 @@ export function StylePanel() {
         </IconButton>
       </div>
       <div className="style-panel" data-open={isOpen} role="group" aria-label="Style options">
-        <Section title="Stroke">
-          {STROKE_COLORS.map(({ name, value }) =>
-            option("strokeColor", value, `${name} stroke`, swatch(value)),
-          )}
-        </Section>
-        {types.some(hasFill) && (
+        {isOffered("strokeColor") && (
+          <Section title="Stroke">
+            {STROKE_COLORS.map(({ name, value }) =>
+              option("strokeColor", value, `${name} stroke`, swatch(value)),
+            )}
+            {customColor("strokeColor", STROKE_COLORS, "Custom stroke color")}
+          </Section>
+        )}
+        {isOffered("fillColor") && (
           <Section title="Fill">
             {option("fillColor", null, "No fill", <span className="swatch swatch-none" />)}
             {FILL_COLORS.map(({ name, value }) =>
               option("fillColor", value, `${name} fill`, swatch(value)),
             )}
+            {customColor("fillColor", FILL_COLORS, "Custom fill color")}
           </Section>
         )}
         {isFilled && (
@@ -84,12 +139,12 @@ export function StylePanel() {
             {option("fillStyle", "solid", "Solid fill", "Solid")}
           </Section>
         )}
-        {types.some((type) => appliesTo("fontSize", type)) && (
+        {isOffered("fontSize") && (
           <Section title="Font size">
             {FONT_SIZES.map((size) => option("fontSize", size, `Font size ${size}`, size))}
           </Section>
         )}
-        {types.some((type) => appliesTo("strokeWidth", type)) && (
+        {isOffered("strokeWidth") && (
           <Section title="Width">
             {STROKE_WIDTHS.map(({ name, value }) =>
               option(
@@ -97,6 +152,18 @@ export function StylePanel() {
                 value,
                 `${name} stroke`,
                 <span className="width-sample" style={{ height: value }} />,
+              ),
+            )}
+          </Section>
+        )}
+        {isOffered("strokeStyle") && (
+          <Section title="Line style">
+            {STROKE_STYLES.map(({ name, value }) =>
+              option(
+                "strokeStyle",
+                value,
+                `${name} line`,
+                <span className="line-sample" style={{ borderTopStyle: value }} />,
               ),
             )}
           </Section>

@@ -7,25 +7,31 @@ import {
   SELECTION_PADDING,
   type Handle,
 } from "../core/transform";
+import type { Guide } from "../core/snap";
 import type { Camera, DoodleElement } from "../core/types";
 
 const MARQUEE_OPACITY = 0.1;
 const HANDLE_SIZE = 9;
 /** Tighter than the box around the whole group, so the two stay apart. */
 const GROUP_MEMBER_PADDING = 3;
+const TARGET_PADDING = 5;
 
 export type SelectionScene = {
   selected: readonly DoodleElement[];
   /** In world coordinates. */
   marquee: Rect | null;
+  /** What an arrow being dragged would attach to. */
+  targets: readonly DoodleElement[];
+  /** Where something being dragged lines up with something else. */
+  guides: readonly Guide[];
 };
 
 /** Draws in screen pixels, so outlines and handles stay the same size at any zoom. */
 export function drawSelection(
   ctx: CanvasRenderingContext2D,
-  { selected, marquee }: SelectionScene,
+  { selected, marquee, targets, guides }: SelectionScene,
   camera: Camera,
-  colors: { background: string; selection: string },
+  colors: { background: string; selection: string; guide: string },
 ): void {
   ctx.strokeStyle = colors.selection;
   ctx.lineWidth = 1.5;
@@ -55,6 +61,28 @@ export function drawSelection(
     ctx.setLineDash([]);
     drawHandles(ctx, getResizeHandles(bounds, camera.zoom), camera);
   }
+
+  ctx.lineWidth = 3;
+  ctx.globalAlpha = 0.5;
+  for (const target of targets) {
+    const { x, y, width, height } = expandRect(toScreenRect(target, camera), TARGET_PADDING);
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, 6);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.strokeStyle = colors.guide;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (const { from, to } of guides) {
+    const start = worldToScreen(from, camera);
+    const end = worldToScreen(to, camera);
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(end.x, end.y);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = colors.selection;
 
   if (marquee) {
     const { x, y, width, height } = toScreenRect(marquee, camera);

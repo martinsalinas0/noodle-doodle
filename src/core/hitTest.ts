@@ -1,9 +1,13 @@
 import { PEN_WIDTH_SCALE } from "./elements";
-import { arrowHead, distanceToPath, expandRect, rectHasPoint } from "./geometry";
+import {
+  arrowHead,
+  distanceToPath,
+  expandRect,
+  isInsideShape,
+  outlineOf,
+  rectHasPoint,
+} from "./geometry";
 import type { DoodleElement, Vec } from "./types";
-
-/** Enough straight pieces that even a huge ellipse is followed closely. */
-const ELLIPSE_STEPS = 128;
 
 /** The topmost element under `point`. `tolerance` is in world units. */
 export function findElementAt(
@@ -23,22 +27,16 @@ export function hitsElement(element: DoodleElement, point: Vec, tolerance: numbe
 
   switch (element.type) {
     case "text":
+    case "image":
       return rectHasPoint(expandRect(bounds, tolerance), local);
     case "rectangle":
-    case "ellipse": {
+    case "ellipse":
+    case "diamond": {
       // Skips measuring the outline of shapes that are nowhere near.
       if (!rectHasPoint(expandRect(bounds, reach), local)) return false;
-      const isRectangle = element.type === "rectangle";
-      if (element.fillColor !== null) {
-        const inside = isRectangle
-          ? rectHasPoint(bounds, local)
-          : isInsideEllipse(width, height, local);
-        if (inside) return true;
-      }
-      const outline = isRectangle
-        ? rectangleOutline(width, height)
-        : ellipseOutline(width, height);
-      return distanceToPath(local, outline) <= reach;
+      const size = { width, height };
+      if (element.fillColor !== null && isInsideShape(element.type, size, local)) return true;
+      return distanceToPath(local, outlineOf(element.type, size)) <= reach;
     }
     case "line":
       return distanceToPath(local, element.points) <= reach;
@@ -54,29 +52,4 @@ export function hitsElement(element: DoodleElement, point: Vec, tolerance: numbe
       );
     }
   }
-}
-
-function isInsideEllipse(width: number, height: number, { x, y }: Vec): boolean {
-  if (width === 0 || height === 0) return false;
-  return ((2 * x) / width - 1) ** 2 + ((2 * y) / height - 1) ** 2 <= 1;
-}
-
-function rectangleOutline(width: number, height: number): Vec[] {
-  return [
-    { x: 0, y: 0 },
-    { x: width, y: 0 },
-    { x: width, y: height },
-    { x: 0, y: height },
-    { x: 0, y: 0 },
-  ];
-}
-
-function ellipseOutline(width: number, height: number): Vec[] {
-  return Array.from({ length: ELLIPSE_STEPS + 1 }, (_, step) => {
-    const angle = (step / ELLIPSE_STEPS) * 2 * Math.PI;
-    return {
-      x: (width / 2) * (1 + Math.cos(angle)),
-      y: (height / 2) * (1 + Math.sin(angle)),
-    };
-  });
 }

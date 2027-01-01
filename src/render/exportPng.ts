@@ -2,21 +2,21 @@ import { exportBounds, exportSize } from "../core/export";
 import { BOARD_COLORS } from "../core/theme";
 import type { DoodleElement } from "../core/types";
 import { drawElement } from "./drawElement";
-import { textFont } from "./textLayout";
+import { getPictureData } from "./pictures";
+import { loadFontFor } from "./textLayout";
 
 /** Most browsers manage the first. Older phones only the second, and fail without an error. */
 const PIXEL_LIMITS = [8192 * 8192, 4096 * 4096];
 
 /**
- * A picture of the whole board, whatever part of it is on screen, always in the light theme.
+ * A picture of all these elements, whatever is on screen, always in the light theme.
  * Null if it can't be made.
  */
 export async function exportPng(
   elements: readonly DoodleElement[],
   { transparent }: { transparent: boolean },
 ): Promise<Blob | null> {
-  const text = elements.map((element) => (element.type === "text" ? element.text : "")).join("");
-  if (text) await document.fonts.load(textFont(16), text).catch(() => {});
+  await Promise.all([loadFontFor(elements), getPictureData(elements)]);
 
   const bounds = exportBounds(elements);
   for (const limit of PIXEL_LIMITS) {

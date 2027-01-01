@@ -1,6 +1,6 @@
 import { createId, createLine, createPen, restyleElement, type StyleChoices } from "./elements";
 import { boundsOf, type Rect } from "./geometry";
-import type { DoodleElement, TextElement, Vec } from "./types";
+import type { Binding, DoodleElement, TextElement, Vec } from "./types";
 
 type Elements = readonly DoodleElement[];
 type Ids = ReadonlySet<string>;
@@ -27,7 +27,7 @@ const MIN_SIZE = 1;
  */
 export function translateElements(elements: Elements, ids: Ids, delta: Vec): Elements {
   if (delta.x === 0 && delta.y === 0) return elements;
-  return elements.map((element) =>
+  return releaseArrows(elements, ids).map((element) =>
     ids.has(element.id)
       ? { ...element, x: element.x + delta.x, y: element.y + delta.y }
       : element,
@@ -54,16 +54,64 @@ export function removeElements(elements: Elements, ids: Ids): Elements {
   return elements.filter(({ id }) => !ids.has(id));
 }
 
-/** Copies of the chosen elements, shifted by `offset`, with new ids but the same sketch. */
-export function copyElements(elements: Elements, ids: Ids, offset: number): DoodleElement[] {
-  return elements
-    .filter(({ id }) => ids.has(id))
-    .map((element) => ({
+/**
+ * Copies of the chosen elements, shifted by `offset`, with new ids but the same sketch. Copies
+ * are grouped with and attached to each other like the originals, but never to the originals.
+ */
+export function copyElements(elements: Elements, ids: Ids, offset: Vec): DoodleElement[] {
+  const chosen = elements.filter(({ id }) => ids.has(id));
+  const newIds = new Map(chosen.map(({ id }) => [id, createId()]));
+  const newGroups = new Map<string, string>();
+  const copyBinding = (binding: Binding | undefined): Binding | undefined => {
+    const id = binding && newIds.get(binding.id);
+    return id === undefined ? undefined : { ...binding, id } as Binding;
+  };
+
+  return chosen.map((element) => {
+    const copy: DoodleElement = {
       ...element,
-      id: createId(),
-      x: element.x + offset,
-      y: element.y + offset,
-    }));
+      id: newIds.get(element.id) as string,
+      x: element.x + offset.x,
+      y: element.y + offset.y,
+    };
+    if (element.groupId !== undefined) {
+      const groupId = newGroups.get(element.groupId) ?? createId();
+      newGroups.set(element.groupId, groupId);
+      copy.groupId = groupId;
+    }
+    if (copy.type === "text" && copy.containerId !== undefined) {
+      const containerId = newIds.get(copy.containerId);
+      if (containerId === undefined) delete copy.containerId;
+      else copy.containerId = containerId;
+    }
+    if (copy.type === "line" || copy.type === "arrow") {
+      return withBindings(copy, copyBinding(copy.startBinding), copyBinding(copy.endBinding));
+    }
+    return copy;
+  });
+}
+
+/** Leaves the fields out entirely when there is nothing to attach to. */
+export function withBindings<T extends DoodleElement>(
+  element: T,
+  startBinding: Binding | undefined,
+  endBinding: Binding | undefined,
+): T {
+  const next = { ...element, startBinding, endBinding };
+  if (!startBinding) delete next.startBinding;
+  if (!endBinding) delete next.endBinding;
+  return next;
+}
+
+/** Detaches arrows that are being moved away from everything they are attached to. */
+function releaseArrows(elements: Elements, ids: Ids): Elements {
+  return elements.map((element) => {
+    if (element.type !== "arrow" || !ids.has(element.id)) return element;
+    const { startBinding, endBinding } = element;
+    if (!startBinding && !endBinding) return element;
+    const staysAttached = [startBinding, endBinding].some((end) => end && ids.has(end.id));
+    return staysAttached ? element : withBindings(element, undefined, undefined);
+  });
 }
 
 /** Moves the chosen elements to one end of the stack, keeping their order among themselves. */
@@ -160,7 +208,7 @@ export function resizeElements(
   const bounds = boundsOfElements(elements.filter(({ id }) => ids.has(id)));
   const scaling = getScaling(bounds, handle, delta, keepRatio);
   if (!scaling) return elements;
-  return elements.map((element) =>
+  return releaseArrows(elements, ids).map((element) =>
     ids.has(element.id) ? scaleElement(element, scaling, fitText) : element,
   );
 }

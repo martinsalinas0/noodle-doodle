@@ -1,12 +1,21 @@
-import { isAccidental } from "../core/elements";
+import {
+  createLabel,
+  expandSelection,
+  findBinding,
+  findContainerAt,
+  findLabel,
+} from "../core/attachments";
+import { createIdentity, hasFill, isAccidental } from "../core/elements";
 import {
   boundsOf,
   constrainTo45Degrees,
   rectContains,
   rectHasPoint,
+  rectsOverlap,
   type Rect,
 } from "../core/geometry";
 import { findElementAt } from "../core/hitTest";
+import { canAlign, snapMove, snapResize } from "../core/snap";
 import {
   boundsOfElements,
   getHandles,
@@ -16,14 +25,15 @@ import {
   resizeElement,
   resizeElements,
   translateElements,
+  withBindings,
   type Handle,
 } from "../core/transform";
-import type { DoodleElement, Vec } from "../core/types";
+import type { DoodleElement, TextElement, Vec } from "../core/types";
+import { ATTACH_REACH, HIT_TOLERANCE, SNAP_REACH } from "./reach";
 import type { Tool, ToolContext, ToolEvent } from "./types";
 
 // All in screen pixels, so they feel the same at any zoom.
 const DRAG_THRESHOLD = 3;
-const HIT_TOLERANCE = { fine: 6, coarse: 12 };
 const HANDLE_REACH = { fine: 8, coarse: 14 };
 
 const CURSORS: Record<Handle["id"], string> = {
@@ -87,6 +97,11 @@ function findHandleAt(handles: Handle[], { x, y }: Vec, reach: number): Handle |
     .sort((a, b) => distance(a) - distance(b))[0];
 }
 
+/** Text inside a shape is selected through its shape. */
+function isLabel(element: DoodleElement): boolean {
+  return element.type === "text" && element.containerId !== undefined;
+}
+
 function offsetFrom(start: Vec, { world }: ToolEvent): Vec {
   return { x: world.x - start.x, y: world.y - start.y };
 }
@@ -96,8 +111,22 @@ function startAction(event: ToolEvent, context: ToolContext): Action {
   const { selectedIds, select } = context;
   const start = event.world;
 
-  const moveSelection: Action["drag"] = (next, { elements, selectedIds: ids }) =>
-    translateElements(elements, ids, offsetFrom(start, next));
+  const moveSelection: Action["drag"] = (next, moveContext) => {
+    const { elements, selectedIds: ids, setHints } = moveContext;
+    const offset = offsetFrom(start, next);
+    const moving = elements.filter(({ id }) => ids.has(id));
+    const { delta, guides } =
+      next.free || !moving.some(canAlign)
+        ? { delta: offset, guides: [] }
+        : snapMove(
+            boundsOfElements(moving),
+            getAlignable(moveContext),
+            offset,
+            SNAP_REACH / next.zoom,
+          );
+    setHints({ targetIds: [], guides });
+    return translateElements(elements, ids, delta);
+  };
   const clearSelection = () => {
     if (!event.shift) select([]);
   };
@@ -115,20 +144,17 @@ function startAction(event: ToolEvent, context: ToolContext): Action {
     }
 
     case "element": {
-      const { element } = target;
-      const { id } = element;
-      if (!selectedIds.has(id)) {
-        select(event.shift ? [...selectedIds, id] : [id]);
+      // All of its group, or the shape it is the text of.
+      const unit = expandSelection(context.elements, [target.element.id]);
+      if (![...unit].every((id) => selectedIds.has(id))) {
+        select(event.shift ? [...selectedIds, ...unit] : unit);
         return { drag: moveSelection };
-      }
-      if (element.type === "text" && event.isDoubleClick) {
-        return { drag: moveSelection, click: () => context.editText(element) };
       }
       // It may be the start of dragging the whole selection, so wait for the release.
       return {
         drag: moveSelection,
         click: () =>
-          select(event.shift ? [...selectedIds].filter((other) => other !== id) : [id]),
+          select(event.shift ? [...selectedIds].filter((id) => !unit.has(id)) : unit),
       };
     }
 
@@ -141,7 +167,9 @@ function startAction(event: ToolEvent, context: ToolContext): Action {
         click: clearSelection,
         drag(next, { elements, setMarquee }) {
           const marquee: Rect = boundsOf([start, next.world]);
-          const enclosed = elements.filter((element) => rectContains(marquee, element));
+          const enclosed = elements.filter(
+            (element) => !isLabel(element) && rectContains(marquee, element),
+          );
           setMarquee(marquee);
           select([...kept, ...enclosed.map(({ id }) => id)]);
           return null;
@@ -151,26 +179,88 @@ function startAction(event: ToolEvent, context: ToolContext): Action {
   }
 }
 
+/** What can be lined up with: everything in view that isn't moving too. */
+function getAlignable({ elements, selectedIds, getView }: ToolContext): DoodleElement[] {
+  const view = getView();
+  return elements.filter(
+    (element) => canAlign(element) && !selectedIds.has(element.id) && rectsOverlap(view, element),
+  );
+}
+
+/** The text to edit after a double-click, which may be new text for the shape that was hit. */
+function findEditableText(event: ToolEvent, context: ToolContext): TextElement | undefined {
+  const { elements, style } = context;
+  const tolerance = HIT_TOLERANCE[event.coarse ? "coarse" : "fine"] / event.zoom;
+  const hit = findElementAt(elements, event.world, tolerance);
+  if (hit?.type === "text") return hit;
+  if (hit && !hasFill(hit.type)) return undefined;
+  const container = hit ?? findContainerAt(elements, event.world);
+  if (!container) return undefined;
+  return (
+    findLabel(elements, container.id) ??
+    createLabel(createIdentity(style), container, style.fontSize)
+  );
+}
+
 function dragHandle(selected: Elements, handle: Handle, start: Vec): Action["drag"] {
-  return (event, { elements, selectedIds, fitText }) => {
-    const delta = offsetFrom(start, event);
+  return (event, context) => {
+    const { elements, selectedIds, fitText, setHints } = context;
+    const offset = offsetFrom(start, event);
     const [element] = selected;
     if (!element) return elements;
     if (handle.id !== "start" && handle.id !== "end") {
-      return selected.length === 1
-        ? replaceElement(
-            elements,
-            resizeElement(element, handle.id, delta, event.shift, fitText),
-          )
-        : resizeElements(elements, selectedIds, handle.id, delta, event.shift, fitText);
+      const isSingle = selected.length === 1;
+      // Pictures look wrong when stretched, so there Shift does the opposite.
+      const keepRatio = event.shift !== (isSingle && element.type === "image");
+      const isFree = event.free || (keepRatio && handle.id.length === 2);
+      const { delta, guides } =
+        isFree || !selected.some(canAlign)
+          ? { delta: offset, guides: [] }
+          : snapResize(
+              boundsOfElements(selected),
+              getAlignable(context),
+              handle.id,
+              offset,
+              SNAP_REACH / event.zoom,
+            );
+      setHints({ targetIds: [], guides });
+      return isSingle
+        ? replaceElement(elements, resizeElement(element, handle.id, delta, keepRatio, fitText))
+        : resizeElements(elements, selectedIds, handle.id, delta, keepRatio, fitText);
     }
-    const end = { x: handle.x + delta.x, y: handle.y + delta.y };
+    const end = { x: handle.x + offset.x, y: handle.y + offset.y };
     const next = moveEndpoint(element, handle.id, (otherEnd) =>
       event.shift ? constrainTo45Degrees(otherEnd, end) : end,
     );
     // Bringing both ends together would leave a line too short to see or grab.
-    return isAccidental(next, event.zoom) ? elements : replaceElement(elements, next);
+    if (isAccidental(next, event.zoom)) return elements;
+    return replaceElement(elements, attachEndpoint(next, handle.id, event, context));
   };
+}
+
+/** Attaches the dragged end of an arrow to what it touches, and points that out. */
+function attachEndpoint(
+  arrow: DoodleElement,
+  handle: "start" | "end",
+  event: ToolEvent,
+  { elements, setHints }: ToolContext,
+): DoodleElement {
+  if (arrow.type !== "arrow") return arrow;
+  const [start, end] = arrow.points.map((point) => ({
+    x: arrow.x + point.x,
+    y: arrow.y + point.y,
+  })) as [Vec, Vec];
+  const [dragged, other] = handle === "start" ? [start, end] : [end, start];
+  const otherBinding = handle === "start" ? arrow.endBinding : arrow.startBinding;
+  const found = event.free
+    ? undefined
+    : findBinding(elements, dragged, other, ATTACH_REACH / event.zoom);
+  // Both ends on one shape would leave nothing between them.
+  const binding = found?.id === otherBinding?.id ? undefined : found;
+  setHints({ targetIds: binding ? [binding.id] : [], guides: [] });
+  return handle === "start"
+    ? withBindings(arrow, binding, otherBinding)
+    : withBindings(arrow, otherBinding, binding);
 }
 
 export const selectTool: Tool = {
@@ -178,11 +268,18 @@ export const selectTool: Tool = {
   label: "Select",
   shortcut: "V",
   onPointerDown(event, context) {
+    const isOnHandle = findTarget(event, context).kind === "handle";
+    const text =
+      event.isDoubleClick && !event.shift && !isOnHandle
+        ? findEditableText(event, context)
+        : undefined;
+    const action = startAction(event, context);
     gesture = {
       start: event.world,
       dragging: false,
       selectedBefore: context.selectedIds,
-      ...startAction(event, context),
+      ...action,
+      click: text ? (next) => next.editText(text) : action.click,
     };
   },
   onPointerMove(event, context) {

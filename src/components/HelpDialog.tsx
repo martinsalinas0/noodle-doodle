@@ -1,15 +1,24 @@
 import { tools } from "../tools";
+import { ADD_IMAGE_SHORTCUT } from "./addImages";
 import { Dialog } from "./Dialog";
 
 const SHORTCUTS: readonly [keys: string, action: string][] = [
   ...tools.map(({ shortcut, label }): [string, string] => [shortcut, label]),
+  [ADD_IMAGE_SHORTCUT, "Add picture"],
+  ["Double-click a shape", "Type inside it"],
   ["Space + drag", "Pan"],
   ["Ctrl/Cmd + scroll", "Zoom"],
   ["Shift while drawing", "Square, circle, or 45° line"],
+  ["Ctrl/Cmd while dragging", "Don’t snap or attach"],
   ["Shift + click", "Add to the selection"],
+  ["Ctrl/Cmd + A", "Select all"],
+  ["Arrow keys", "Nudge (Shift for further)"],
+  ["Ctrl/Cmd + C, X, V", "Copy, cut, paste"],
   ["Ctrl/Cmd + Z", "Undo"],
   ["Ctrl/Cmd + Shift + Z", "Redo"],
   ["Ctrl/Cmd + D", "Duplicate"],
+  ["Ctrl/Cmd + G", "Group"],
+  ["Ctrl/Cmd + Shift + G", "Ungroup"],
   ["Delete or Backspace", "Delete the selection"],
   ["Escape", "Cancel or deselect"],
 ];

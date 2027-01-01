@@ -1,18 +1,12 @@
-import { getStroke } from "perfect-freehand";
-import rough from "roughjs";
-import type { Drawable, Options } from "roughjs/bin/core";
-import { FILL_GAP, PEN_WIDTH_SCALE } from "../core/elements";
-import { arrowHead } from "../core/geometry";
 import { themeColor, type Theme } from "../core/theme";
-import type { DoodleElement, Point } from "../core/types";
-import { paintText } from "./textLayout";
+import type { DoodleElement } from "../core/types";
+import { getPicture } from "./pictures";
+import { sketch } from "./shapes";
+import { layoutLines, textFont } from "./textLayout";
 
 type Painter = (ctx: CanvasRenderingContext2D) => void;
 
-/** Thickness of the fill's pencil lines. Fixed, so thick outlines don't change it. */
-const FILL_WEIGHT = 3;
-
-const generator = rough.generator();
+const PLACEHOLDER_COLOR = "#8a867e";
 
 /** Elements are never mutated, so the same object always looks the same within a theme. */
 const painters: Record<Theme, WeakMap<DoodleElement, Painter>> = {
@@ -38,91 +32,51 @@ export function drawElement(
   ctx.restore();
 }
 
-/** Builds shapes around (0, 0), so moving an element can't change how its sketch looks. */
 function createPainter(element: DoodleElement, theme: Theme): Painter {
-  const { width, height } = element;
-  const strokeColor = themeColor(element.strokeColor, theme);
-  const options: Options = {
-    seed: element.seed,
-    stroke: strokeColor,
-    strokeWidth: element.strokeWidth,
-    fill: element.fillColor === null ? undefined : themeColor(element.fillColor, theme),
-    fillStyle: element.fillStyle === "solid" ? "solid" : "hachure",
-    hachureGap: FILL_GAP,
-    fillWeight: FILL_WEIGHT,
-  };
-  switch (element.type) {
-    case "rectangle":
-      return paintDrawables([generator.rectangle(0, 0, width, height, options)]);
-    case "ellipse":
-      return paintDrawables([
-        generator.ellipse(width / 2, height / 2, width, height, options),
-      ]);
-    case "line":
-    case "arrow": {
-      const [start, end] = element.points;
-      // Keep the sketchy strokes attached to the exact endpoints.
-      const lineOptions: Options = { ...options, fill: undefined, preserveVertices: true };
-      const drawables = [generator.line(start.x, start.y, end.x, end.y, lineOptions)];
-      if (element.type === "arrow") {
-        const head = arrowHead(start, end).map(({ x, y }): [number, number] => [x, y]);
-        drawables.push(generator.linearPath(head, lineOptions));
-      }
-      return paintDrawables(drawables);
-    }
-    case "pen":
-      return paintPen(element.points, strokeColor, element.strokeWidth);
-    case "text":
-      return (ctx) => {
-        ctx.fillStyle = strokeColor;
-        paintText(ctx, element);
-      };
+  if (element.type === "text") {
+    return (ctx) => {
+      ctx.fillStyle = themeColor(element.strokeColor, theme);
+      ctx.font = textFont(element.fontSize);
+      ctx.textBaseline = "alphabetic";
+      for (const { text, x, y } of layoutLines(element)) ctx.fillText(text, x, y);
+    };
   }
-}
+  if (element.type === "image") {
+    const { imageId, width, height } = element;
+    return (ctx) => {
+      const picture = getPicture(imageId);
+      if (picture) ctx.drawImage(picture, 0, 0, width, height);
+      else paintPlaceholder(ctx, width, height);
+    };
+  }
 
-/** Turns the sketch into native paths once, which are much faster to draw again. */
-function paintDrawables(drawables: Drawable[]): Painter {
-  const paths = drawables
-    .flatMap((drawable) => generator.toPaths(drawable))
-    .map(({ d, ...style }) => ({ path: new Path2D(d), ...style }));
+  // Native paths, made once, are much faster to draw again.
+  const paths = sketch(element, theme).map((item) => ({ ...item, path: new Path2D(item.d) }));
   return (ctx) => {
-    for (const { path, stroke, strokeWidth, fill } of paths) {
-      // Solid fills are the only filled paths. Everything else is a stroke, pencil lines included.
-      if (fill && fill !== "none") {
-        ctx.fillStyle = fill;
-        ctx.fill(path);
+    for (const item of paths) {
+      if (item.kind === "fill") {
+        ctx.fillStyle = item.color;
+        ctx.fill(item.path);
         continue;
       }
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = strokeWidth;
-      ctx.stroke(path);
+      ctx.strokeStyle = item.color;
+      ctx.lineWidth = item.width;
+      ctx.lineCap = item.dash.length > 0 ? "round" : "butt";
+      ctx.setLineDash(item.dash);
+      ctx.stroke(item.path);
     }
   };
 }
 
-function paintPen(points: readonly Point[], color: string, strokeWidth: number): Painter {
-  const hasPressure = points.some((point) => point.pressure !== undefined);
-  const outline = getStroke(
-    points.map(({ x, y, pressure = 0.5 }) => [x, y, pressure]),
-    { size: strokeWidth * PEN_WIDTH_SCALE, simulatePressure: !hasPressure, last: true },
-  );
-  const path = smoothClosedPath(outline);
-  return (ctx) => {
-    ctx.fillStyle = color;
-    ctx.fill(path);
-  };
-}
-
-/** Curves through the midpoints of the outline, which hides its corners. */
-function smoothClosedPath(outline: number[][]): Path2D {
-  const path = new Path2D();
-  outline.forEach(([x = 0, y = 0], index) => {
-    const [nextX = 0, nextY = 0] = outline[(index + 1) % outline.length] ?? [];
-    const midX = (x + nextX) / 2;
-    const midY = (y + nextY) / 2;
-    if (index === 0) path.moveTo(midX, midY);
-    else path.quadraticCurveTo(x, y, midX, midY);
-  });
-  path.closePath();
-  return path;
+/** A crossed box, for a picture that is still loading or isn't in this browser. */
+function paintPlaceholder(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  ctx.strokeStyle = PLACEHOLDER_COLOR;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(0, 0, width, height);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(width, height);
+  ctx.moveTo(width, 0);
+  ctx.lineTo(0, height);
+  ctx.stroke();
 }

@@ -7,6 +7,8 @@ export type Size = { width: number; height: number };
 
 export type FillStyle = "sketchy" | "solid";
 
+export type StrokeStyle = "solid" | "dashed" | "dotted";
+
 export type BaseElement = {
   id: string;
   x: number;
@@ -18,18 +20,33 @@ export type BaseElement = {
   /** Pencil lines or one flat color. */
   fillStyle: FillStyle;
   strokeWidth: number;
+  strokeStyle: StrokeStyle;
   opacity: number;
   /** Must be nonzero: roughjs treats a seed of 0 as "random every time". */
   seed: number;
+  /** Shared by elements that are selected and moved as one. */
+  groupId?: string;
 };
 
 /** Relative to the element's x and y. */
 export type Point = { x: number; y: number; pressure?: number };
 
+/**
+ * Where an arrow's end is attached. `x` and `y` are a spot within the other element, from 0 to 1
+ * across its width and height. The arrow points at that spot and stops at the outline.
+ */
+export type Binding = { id: string; x: number; y: number };
+
 /** For lines, arrows, and pen strokes, x/y/width/height are the bounding box of `points`. */
 export type DoodleElement =
-  | (BaseElement & { type: "rectangle" | "ellipse" })
-  | (BaseElement & { type: "line" | "arrow"; points: [Point, Point] })
+  | (BaseElement & { type: "rectangle" | "ellipse" | "diamond" })
+  | (BaseElement & {
+      type: "line" | "arrow";
+      points: [Point, Point];
+      /** Only arrows attach to other elements. */
+      startBinding?: Binding;
+      endBinding?: Binding;
+    })
   | (BaseElement & { type: "pen"; points: Point[] })
   | (BaseElement & {
       type: "text";
@@ -39,8 +56,19 @@ export type DoodleElement =
       wrapWidth?: number;
       /** Set once the box is resized up or down. It still grows to fit longer text. */
       minHeight?: number;
-    });
+      /** The shape this text sits in the middle of. It follows that shape everywhere. */
+      containerId?: string;
+    })
+  /** The picture itself is stored apart from the board, which would grow huge otherwise. */
+  | (BaseElement & { type: "image"; imageId: string });
 
 export type TextElement = Extract<DoodleElement, { type: "text" }>;
 
-export type DoodleFile = { version: 1; elements: DoodleElement[] };
+export type LineElement = Extract<DoodleElement, { type: "line" | "arrow" }>;
+
+export type DoodleFile = {
+  version: 1;
+  elements: DoodleElement[];
+  /** Pictures as data URLs, by their imageId. Only in files that leave the browser. */
+  images?: Record<string, string>;
+};

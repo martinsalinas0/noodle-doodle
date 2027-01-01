@@ -216,7 +216,7 @@ describe("working on several elements", () => {
     const moved = translateElements(named, chosen, { x: 5, y: -5 });
     expect(moved.map(({ x }) => x)).toEqual([105, 100, 105, 100]);
     expect(moved[1]).toBe(named[1]);
-    const copies = copyElements(named, chosen, 10);
+    const copies = copyElements(named, chosen, { x: 10, y: 10 });
     expect(copies).toHaveLength(2);
     expect(copies[0]).toMatchObject({ x: 110, y: 110, seed: box.seed });
     expect(copies[0]!.id).not.toBe("a");

@@ -11,17 +11,19 @@ and no server.
 
 ## Features
 
-- Rectangles, ellipses, lines, arrows, freehand pen, and text
-- Select, move, resize, duplicate, reorder, and delete
+- Rectangles, ellipses, diamonds, lines, arrows, freehand pen, text, and pictures
+- Arrows that stay attached to shapes, and text inside shapes (double-click one to type)
+- Select, move, resize, group, duplicate, reorder, erase, copy, and paste
+- Guides that snap things into line
 - Text boxes that wrap to any width
-- Colors, sketchy or solid fills, stroke width, font size, and opacity
+- Any color, sketchy or solid fills, solid, dashed, or dotted lines, font size, and opacity
 - Pan and zoom with a mouse, trackpad, or touchscreen, or zoom to fit everything
 - Undo and redo
-- Saves automatically in your browser
-- PNG export, plus board files you can export and import
+- Several boards, saved automatically in your browser
+- PNG and SVG export of everything or just the selection, plus board files you can export and import
 - Light and dark themes
 
-Your board is stored only in the browser you draw it in. Clearing your browser data deletes it,
+Your boards are stored only in the browser you draw them in. Clearing your browser data deletes them,
 so export a board file for anything you want to keep.
 
 ## Keyboard shortcuts
@@ -29,17 +31,25 @@ so export a board file for anything you want to keep.
 | Key | Action |
 | --- | --- |
 | V | Select |
-| R / O / L / A | Rectangle / ellipse / line / arrow |
-| P / T | Pen / text |
+| R / O / D | Rectangle / ellipse / diamond |
+| L / A | Line / arrow |
+| P / T / E | Pen / text / eraser |
+| I | Add picture |
+| Double-click a shape | Type inside it |
 | Space + drag | Pan |
 | Ctrl/Cmd + scroll | Zoom |
 | Ctrl/Cmd + Z | Undo |
 | Ctrl/Cmd + Shift + Z | Redo |
 | Ctrl/Cmd + D | Duplicate |
+| Ctrl/Cmd + C, X, V | Copy, cut, paste |
+| Ctrl/Cmd + A | Select all |
+| Ctrl/Cmd + G | Group (with Shift: ungroup) |
+| Arrow keys | Nudge (with Shift: further) |
 | Delete / Backspace | Delete selection |
 | Escape | Cancel or deselect |
 
 Hold Shift to draw squares, circles, and 45° lines, or to add to the selection.
+Hold Ctrl/Cmd while dragging to turn off snapping and attaching.
 
 ## Development
 
@@ -66,7 +76,7 @@ pass.
 
 ### How it is organized
 
-- `src/core/`: geometry, hit testing, history, and files, as plain functions with unit tests
+- `src/core/`: geometry, hit testing, attachments, history, and files, as plain functions with unit tests
 - `src/render/`: draws the board on a canvas
 - `src/tools/`: one file per tool
 - `src/store/`: app state and autosave

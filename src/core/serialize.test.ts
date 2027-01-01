@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createBox,
   createIdentity,
+  createImage,
   createLine,
   createPen,
   createText,
@@ -32,19 +33,66 @@ const fileWith = (...elements: unknown[]) => JSON.stringify({ version: 1, elemen
 
 describe("board files", () => {
   it("round-trip every element type exactly", () => {
-    expect(parseBoard(serializeBoard(board))).toEqual({ ok: true, elements: board });
-    expect(parseBoard(serializeBoard([]))).toEqual({ ok: true, elements: [] });
+    expect(parseBoard(serializeBoard(board))).toMatchObject({ ok: true, elements: board });
+    expect(parseBoard(serializeBoard([]))).toMatchObject({ ok: true, elements: [] });
   });
 
-  it("open from before solid fills existed", () => {
-    expect(parseBoard(fileWith({ ...box, fillStyle: undefined }))).toEqual({
+  it("open from before fill and line styles existed", () => {
+    expect(parseBoard(fileWith({ ...box, fillStyle: undefined, strokeStyle: undefined }))).toMatchObject({
       ok: true,
       elements: [box],
     });
   });
 
+  const PNG = "data:image/png;base64,iVBORw0KGgo=";
+  const shape = { ...box, id: "shape" };
+  const label = { ...text, id: "label", containerId: "shape" };
+  const picture = { ...createImage(create(), "pic", { x: 0, y: 0, width: 9, height: 9 }), id: "p" };
+  const arrow = {
+    ...createLine("arrow", create(), { x: 0, y: 0 }, { x: 90, y: 40 }),
+    id: "arrow",
+    startBinding: { id: "shape", x: 0.25, y: 1 },
+    endBinding: { id: "p", x: 0, y: 0.5 },
+  };
+  const diamond = {
+    ...createBox("diamond", create(), { x: 0, y: 0 }, { x: 5, y: 5 }),
+    strokeStyle: "dotted" as const,
+    groupId: "g",
+  };
+
+  it("round-trip attachments, groups, line styles, and pictures", () => {
+    const elements = [shape, label, picture, arrow, diamond] as DoodleElement[];
+    const result = parseBoard(serializeBoard(elements, new Map([["pic", PNG]])));
+    expect(result).toEqual({ ok: true, elements, images: new Map([["pic", PNG]]) });
+  });
+
+  it("free text and arrows from elements that can't hold them", () => {
+    const second = { ...label, id: "second" };
+    const lost = { ...label, id: "lost", containerId: "gone" };
+    const odd = { ...arrow, endBinding: { id: "label", x: 0, y: 0 } };
+    const result = parseBoard(serializeBoard([shape, label, second, lost, odd] as DoodleElement[]));
+    if (!result.ok) throw new Error(result.error);
+    const [, first, ...rest] = result.elements;
+    expect(first).toEqual(label);
+    expect(rest[0]).not.toHaveProperty("containerId");
+    expect(rest[1]).not.toHaveProperty("containerId");
+    expect(rest[2]).toMatchObject({ startBinding: arrow.startBinding });
+    expect(rest[2]).not.toHaveProperty("endBinding");
+  });
+
+  it.each([
+    ["a web address", "https://example.com/a.png"],
+    ["a script", "data:text/html;base64,PHA+"],
+    ["an SVG", "data:image/svg+xml;base64,PHN2Zz4="],
+    ["extra markup", `${PNG}" onload="x`],
+  ])("refuse %s as a picture", (_name, data) => {
+    expect(parseBoard(JSON.stringify({ version: 1, elements: [], images: { a: data } })).ok).toBe(
+      false,
+    );
+  });
+
   it("leave out unknown fields", () => {
-    expect(parseBoard(fileWith({ ...box, onload: "x" }))).toEqual({ ok: true, elements: [box] });
+    expect(parseBoard(fileWith({ ...box, onload: "x" }))).toMatchObject({ ok: true, elements: [box] });
   });
 
   it.each([
@@ -69,6 +117,9 @@ describe("board files", () => {
     ["a line with three points", fileWith({ ...pen, type: "line" })],
     ["a bad point", fileWith({ ...pen, points: [{ x: 1 }] })],
     ["a bad pressure", fileWith({ ...pen, points: [{ x: 1, y: 1, pressure: "hard" }] })],
+    ["an unknown line style", fileWith({ ...box, strokeStyle: "wavy" })],
+    ["an attachment outside the shape", fileWith({ ...arrow, startBinding: { id: "a", x: 2, y: 0 } })],
+    ["an endless group id", fileWith({ ...box, groupId: "x".repeat(201) })],
     ["an unknown fill style", fileWith({ ...box, fillStyle: "plaid" })],
     ["a zero text width", fileWith({ ...text, wrapWidth: 0 })],
     ["text that isn't a string", fileWith({ ...text, text: 5 })],

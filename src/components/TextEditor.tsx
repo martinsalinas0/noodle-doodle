@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { layoutLabel } from "../core/attachments";
 import { worldToScreen } from "../core/camera";
 import { TEXT_LINE_HEIGHT } from "../core/elements";
 import { themeColor } from "../core/theme";
@@ -16,6 +17,9 @@ function TextArea({ element }: { element: TextElement }) {
   const camera = useBoardStore((state) => state.camera);
   const theme = useBoardStore((state) => state.theme);
   const finishTextEdit = useBoardStore((state) => state.finishTextEdit);
+  const container = useBoardStore((state) =>
+    state.elements.find(({ id }) => id === element.containerId),
+  );
   const [text, setText] = useState(element.text);
   const ref = useRef<HTMLTextAreaElement>(null);
   const { fontSize } = element;
@@ -28,9 +32,11 @@ function TextArea({ element }: { element: TextElement }) {
   }, []);
 
   const finish = () => finishTextEdit(text);
-  const position = worldToScreen(element, camera);
-  const size = fitText({ ...element, text });
-  const isWrapped = element.wrapWidth !== undefined;
+  const typed = { ...element, text };
+  // Text inside a shape stays in the middle of it while it grows.
+  const placed = container ? layoutLabel(typed, container, fitText) : fitText(typed);
+  const position = worldToScreen(placed, camera);
+  const isWrapped = placed.wrapWidth !== undefined;
   // A textarea cuts off whatever sticks out of it, such as the tail of a j.
   const padding = fontSize / 2;
   const left = position.x - padding * camera.zoom;
@@ -55,6 +61,8 @@ function TextArea({ element }: { element: TextElement }) {
       // Everything always fits, but tall characters from other fonts can nudge the text.
       onScroll={(event) => event.currentTarget.scrollTo(0, 0)}
       onBlur={(event) => {
+        // Picking a custom color takes the focus, but the color is for this text.
+        if (event.relatedTarget?.matches("input[type=color]")) return;
         // Still the active element when the whole window loses focus. Keep editing then.
         if (document.activeElement !== event.currentTarget) finish();
       }}
@@ -66,8 +74,9 @@ function TextArea({ element }: { element: TextElement }) {
         boxSizing: "content-box",
         padding,
         // Without wrapping, leaves room for the caret at the end of the longest line.
-        width: isWrapped ? size.width : size.width + fontSize / 2,
-        height: size.height,
+        width: isWrapped ? placed.width : placed.width + fontSize / 2,
+        height: placed.height,
+        textAlign: container ? "center" : "left",
         fontFamily: TEXT_FONT_FAMILY,
         fontSize,
         lineHeight: `${fontSize * TEXT_LINE_HEIGHT}px`,

@@ -2,6 +2,7 @@ import { useEffect, type RefObject } from "react";
 import { screenToWorld } from "../core/camera";
 import type { Point, Vec } from "../core/types";
 import { fitText } from "../render/textLayout";
+import { finishTyping } from "../store/finishTyping";
 import { useBoardStore } from "../store/store";
 import { getTool } from "../tools";
 import type { Tool, ToolContext, ToolEvent } from "../tools/types";
@@ -27,7 +28,12 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
 
     const getContext = (): ToolContext => {
       const state = useBoardStore.getState();
-      return { ...state, commit: state.commitElement, fitText };
+      const getView = () => ({
+        ...screenToWorld({ x: 0, y: 0 }, state.camera),
+        width: canvas.clientWidth / state.camera.zoom,
+        height: canvas.clientHeight / state.camera.zoom,
+      });
+      return { ...state, commit: state.commitElement, fitText, getView };
     };
 
     const toToolEvent = (event: PointerEvent): ToolEvent => {
@@ -48,6 +54,7 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
         world: toWorld(event),
         path: samples.map(toPoint),
         shift: event.shiftKey,
+        free: event.ctrlKey || event.metaKey,
         zoom: camera.zoom,
         coarse: event.pointerType === "touch",
         isDoubleClick,
@@ -90,7 +97,7 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
       if (!event.isPrimary || event.button !== 0 || event.ctrlKey) return;
       if (useBoardStore.getState().editingText) {
         // Clicking away only saves the text. It doesn't also draw or start more text.
-        (document.activeElement as HTMLElement | null)?.blur();
+        finishTyping();
         return;
       }
       countPress(event);
@@ -127,9 +134,10 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
         cancel();
         // Already used up, so it should not also clear the selection.
         event.preventDefault();
-      } else if (event.key === "Shift") {
+      } else if (["Shift", "Control", "Meta"].includes(event.key)) {
         // Apply or release the constraint right away, without waiting for movement.
-        gesture.last = { ...gesture.last, path: [], shift: event.type === "keydown" };
+        const { shiftKey: shift, ctrlKey, metaKey } = event;
+        gesture.last = { ...gesture.last, path: [], shift, free: ctrlKey || metaKey };
         gesture.tool.onPointerMove(gesture.last, getContext());
       }
     };

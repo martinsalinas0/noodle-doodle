@@ -1,8 +1,10 @@
+import { canHoldArrows } from "./attachments";
 import { FILL_GAP, hasFill } from "./elements";
-import type { BaseElement, Camera, DoodleElement, DoodleFile, Point } from "./types";
+import { withBindings } from "./transform";
+import type { BaseElement, Binding, Camera, DoodleElement, DoodleFile, Point } from "./types";
 
 export type ParsedBoard =
-  | { ok: true; elements: DoodleElement[] }
+  | { ok: true; elements: DoodleElement[]; images: ReadonlyMap<string, string> }
   | { ok: false; error: string };
 
 // Far beyond any real drawing. Without limits, a broken file could freeze the page
@@ -11,15 +13,24 @@ const MAX_POSITION = 1e7;
 const MAX_SIZE = 1e6;
 const MAX_STROKE_WIDTH = 1000;
 
-/** In bytes. Several times more than a browser can autosave. */
-export const MAX_FILE_SIZE = 20_000_000;
+/** In bytes. Room for plenty of pictures. */
+export const MAX_FILE_SIZE = 40_000_000;
 /** In roughly the number of lines to draw. About 8,000 filled shapes of an ordinary size. */
 const MAX_DRAWING_WORK = 500_000;
 const WORK_PER_ELEMENT = 10;
 const WORK_PER_WRAPPED_LINE = 10;
+/** Pictures take a lot of memory. */
+const WORK_PER_IMAGE = 2000;
+const MAX_ID_LENGTH = 200;
+/** The only kinds the app makes. In particular not SVG, which can hold more than a picture. */
+const IMAGE_DATA = /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/]+={0,2}$/i;
 
-export function serializeBoard(elements: readonly DoodleElement[]): string {
+export function serializeBoard(
+  elements: readonly DoodleElement[],
+  images?: ReadonlyMap<string, string>,
+): string {
   const file: DoodleFile = { version: 1, elements: [...elements] };
+  if (images && images.size > 0) file.images = Object.fromEntries(images);
   return JSON.stringify(file);
 }
 
@@ -48,7 +59,42 @@ export function parseBoard(text: string): ParsedBoard {
     ids.add(element.id);
     elements.push(element);
   }
-  return { ok: true, elements };
+
+  const images = new Map<string, string>();
+  for (const [id, image] of Object.entries(isRecord(data.images) ? data.images : {})) {
+    if (typeof image !== "string" || !IMAGE_DATA.test(image)) {
+      return { ok: false, error: "one of its pictures is damaged" };
+    }
+    images.set(id, image);
+  }
+  return { ok: true, elements: dropBrokenLinks(elements), images };
+}
+
+/** Frees text and arrows from elements that aren't there or can't hold them. */
+function dropBrokenLinks(elements: DoodleElement[]): DoodleElement[] {
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const labeled = new Set<string>();
+  return elements.map((element) => {
+    if (element.type === "text" && element.containerId !== undefined) {
+      const { containerId, ...rest } = element;
+      const container = byId.get(containerId);
+      if (container && hasFill(container.type) && !labeled.has(containerId)) {
+        labeled.add(containerId);
+        return element;
+      }
+      return rest;
+    }
+    if (element.type === "arrow") {
+      const { startBinding, endBinding } = element;
+      const check = (binding?: Binding) => {
+        const target = binding && byId.get(binding.id);
+        return target && canHoldArrows(target) ? binding : undefined;
+      };
+      if (startBinding === check(startBinding) && endBinding === check(endBinding)) return element;
+      return withBindings(element, check(startBinding), check(endBinding));
+    }
+    return element;
+  });
 }
 
 /**
@@ -74,6 +120,7 @@ function drawingWork(element: DoodleElement): number {
       work += lines * WORK_PER_WRAPPED_LINE;
     }
   }
+  if (element.type === "image") work += WORK_PER_IMAGE;
   const { fillColor, fillStyle } = element;
   if (hasFill(element.type) && fillColor !== null && fillStyle === "sketchy") {
     work += (element.width + element.height) / FILL_GAP;
@@ -102,24 +149,30 @@ function parseElement(data: unknown): DoodleElement | null {
   switch (data.type) {
     case "rectangle":
     case "ellipse":
+    case "diamond":
       return { ...base, type: data.type };
     case "line":
     case "arrow": {
       const [start, end, ...extra] = parsePoints(data.points) ?? [];
       if (!start || !end || extra.length > 0) return null;
-      return { ...base, type: data.type, points: [start, end] };
+      const startBinding = parseBinding(data.startBinding);
+      const endBinding = parseBinding(data.endBinding);
+      if (startBinding === null || endBinding === null) return null;
+      const line = { ...base, type: data.type, points: [start, end] as [Point, Point] };
+      return data.type === "line" ? line : withBindings(line, startBinding, endBinding);
     }
     case "pen": {
       const points = parsePoints(data.points);
       return points && points.length > 0 ? { ...base, type: "pen", points } : null;
     }
     case "text": {
-      const { text, fontSize, wrapWidth, minHeight } = data;
+      const { text, fontSize, wrapWidth, minHeight, containerId } = data;
       if (
         typeof text !== "string" ||
         !isNumber(fontSize, 0.01, MAX_SIZE) ||
         !(wrapWidth === undefined || isNumber(wrapWidth, 0.01, MAX_SIZE)) ||
-        !(minHeight === undefined || isNumber(minHeight, 0, MAX_SIZE))
+        !(minHeight === undefined || isNumber(minHeight, 0, MAX_SIZE)) ||
+        !(containerId === undefined || isId(containerId))
       ) {
         return null;
       }
@@ -130,8 +183,11 @@ function parseElement(data: unknown): DoodleElement | null {
         fontSize,
         ...(wrapWidth !== undefined && { wrapWidth }),
         ...(minHeight !== undefined && { minHeight }),
+        ...(containerId !== undefined && { containerId }),
       };
     }
+    case "image":
+      return isId(data.imageId) ? { ...base, type: "image", imageId: data.imageId } : null;
     default:
       return null;
   }
@@ -139,11 +195,10 @@ function parseElement(data: unknown): DoodleElement | null {
 
 function parseBase(data: Record<string, unknown>): BaseElement | null {
   const { id, x, y, width, height, strokeColor, fillColor, strokeWidth, opacity, seed } = data;
-  // Boards from before solid fills existed don't say.
-  const { fillStyle = "sketchy" } = data;
+  // Boards from before these existed don't say.
+  const { fillStyle = "sketchy", strokeStyle = "solid", groupId } = data;
   if (
-    typeof id !== "string" ||
-    id === "" ||
+    !isId(id) ||
     !isNumber(x, -MAX_POSITION, MAX_POSITION) ||
     !isNumber(y, -MAX_POSITION, MAX_POSITION) ||
     !isNumber(width, 0, MAX_SIZE) ||
@@ -152,6 +207,8 @@ function parseBase(data: Record<string, unknown>): BaseElement | null {
     !(fillColor === null || isColor(fillColor)) ||
     !(fillStyle === "sketchy" || fillStyle === "solid") ||
     !isNumber(strokeWidth, 0.01, MAX_STROKE_WIDTH) ||
+    !(strokeStyle === "solid" || strokeStyle === "dashed" || strokeStyle === "dotted") ||
+    !(groupId === undefined || isId(groupId)) ||
     !isNumber(opacity, 0, 1) ||
     !isNumber(seed, 1, 2 ** 31) ||
     !Number.isInteger(seed)
@@ -168,9 +225,19 @@ function parseBase(data: Record<string, unknown>): BaseElement | null {
     fillColor,
     fillStyle,
     strokeWidth,
+    strokeStyle,
     opacity,
     seed,
+    ...(groupId !== undefined && { groupId }),
   };
+}
+
+/** Undefined if there is none, and null if it is damaged. */
+function parseBinding(data: unknown): Binding | undefined | null {
+  if (data === undefined) return undefined;
+  if (!isRecord(data)) return null;
+  const { id, x, y } = data;
+  return isId(id) && isNumber(x, 0, 1) && isNumber(y, 0, 1) ? { id, x, y } : null;
 }
 
 function parsePoints(data: unknown): Point[] | null {
@@ -185,6 +252,10 @@ function parsePoints(data: unknown): Point[] | null {
     else return null;
   }
   return points;
+}
+
+function isId(value: unknown): value is string {
+  return typeof value === "string" && value !== "" && value.length <= MAX_ID_LENGTH;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
