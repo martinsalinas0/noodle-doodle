@@ -4,6 +4,7 @@ import { findText } from "../core/find";
 import { centerOf } from "../core/rotation";
 import type { TextElement } from "../core/types";
 import { useBoardStore } from "../store/store";
+import { heightAboveKeyboard } from "./device";
 import { IconButton } from "./IconButton";
 
 /** Letters smaller than this on screen, in pixels, are zoomed in on. */
@@ -81,11 +82,12 @@ function showText(text: TextElement | undefined): void {
   setFound(text?.id ?? null);
   if (!text) return;
   const { x, y } = centerOf(text);
+  const height = heightAboveKeyboard() ?? window.innerHeight;
   updateCamera((camera) => {
     const zoom = Math.min(MAX_ZOOM, Math.max(camera.zoom, READABLE_SIZE / text.fontSize));
     return {
       x: x - window.innerWidth / zoom / 2,
-      y: y - window.innerHeight / zoom / 2,
+      y: y - height / zoom / 2,
       zoom,
     };
   });

@@ -21,6 +21,8 @@ and no server.
 - A laser pointer for presenting, and dots, a grid, lines, or plain paper behind it all
 - Any color, sketchy or solid fills, solid, dashed, or dotted lines, two fonts,
   text alignment, and opacity
+- Works on iPhones and iPads: bigger buttons, Apple Pencil with palm rejection, the share sheet, and a
+  home screen icon
 - Pan and zoom with a mouse, trackpad, or touchscreen, or zoom to fit everything
 - Undo and redo
 - Several boards, saved automatically in your browser

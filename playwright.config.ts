@@ -16,7 +16,7 @@ export default defineConfig({
     {
       name: "chromium",
       testIgnore: PERFORMANCE_TESTS,
-      use: { ...devices["Desktop Chrome"], deviceScaleFactor: 2, hasTouch: true },
+      use: { ...devices["Desktop Chrome"], deviceScaleFactor: 2 },
     },
     {
       name: "webkit",

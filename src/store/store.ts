@@ -51,6 +51,9 @@ type Elements = readonly DoodleElement[];
 
 export type BoardInfo = { id: string; name: string };
 
+/** What one finger does once a stylus has been used. Null before that, when it draws. */
+export type Fingers = "draw" | "move" | null;
+
 type BoardState = {
   /** Every board saved in this browser. */
   boards: readonly BoardInfo[];
@@ -87,6 +90,7 @@ type BoardState = {
   /** True while the style panel is tucked away. */
   isStyleFolded: boolean;
   eraserMode: EraserMode;
+  fingers: Fingers;
   /** The fading line of the laser pointer. */
   laser: readonly LaserPoint[];
   isFinding: boolean;
@@ -115,6 +119,7 @@ type BoardState = {
   setBackdrop: (backdrop: Backdrop) => void;
   setStyleFolded: (isStyleFolded: boolean) => void;
   setEraserMode: (eraserMode: EraserMode) => void;
+  setFingers: (fingers: Fingers) => void;
   addLaser: (points: readonly Vec[], isStart: boolean) => void;
   setFinding: (isFinding: boolean) => void;
   setFound: (foundId: string | null) => void;
@@ -163,6 +168,7 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
   backdrop: "dots",
   isStyleFolded: false,
   eraserMode: "whole",
+  fingers: null,
   laser: [],
   isFinding: false,
   foundId: null,
@@ -204,6 +210,7 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
   setBackdrop: (backdrop) => set({ backdrop }),
   setStyleFolded: (isStyleFolded) => set({ isStyleFolded }),
   setEraserMode: (eraserMode) => set({ eraserMode }),
+  setFingers: (fingers) => set({ fingers }),
   addLaser: (points, isStart) =>
     set(({ laser }) => {
       const time = performance.now();

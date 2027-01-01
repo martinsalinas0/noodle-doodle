@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { withLabels } from "../core/attachments";
 import { appliesTo, NOTE_COLOR, styleOf, type StyleChoices } from "../core/elements";
 import { ERASER_MODES } from "../core/erase";
@@ -37,6 +37,14 @@ export function StylePanel() {
   const setEraserMode = useBoardStore((state) => state.setEraserMode);
   // Only matters on small screens, where the panel would cover the board.
   const [isOpen, setIsOpen] = useState(false);
+  useEffect(() => {
+    if (!isOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof HTMLCanvasElement) setIsOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [isOpen]);
 
   const targets = editingText
     ? [editingText]

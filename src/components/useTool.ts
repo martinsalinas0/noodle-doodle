@@ -12,6 +12,15 @@ type Gesture = { tool: Tool; pointerId: number; pointerType: string; last: ToolE
 const DOUBLE_CLICK_TIME = 400;
 const DOUBLE_CLICK_DISTANCE = { mouse: 6, touch: 24 };
 
+const STYLUS_NOTICE =
+  "Now that you're using a stylus, one finger moves the board. You can change that in the menu.";
+
+/** Whether one finger moves the board instead of using the active tool. */
+export function isFingerForMoving(): boolean {
+  const { fingers, toolId } = useBoardStore.getState();
+  return fingers === "move" && !["select", "text", "note"].includes(toolId);
+}
+
 /** Sends pointer input on the canvas to the active tool, in world coordinates. */
 export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
   useEffect(() => {
@@ -90,8 +99,10 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
       if (gesture) {
         // A second finger means the first one was the start of a pinch, not a stroke.
         // A palm resting on the screen must not interrupt a stylus, though.
+        const isPalm = gesture.pointerType === "touch" && event.pointerType === "pen";
         if (gesture.pointerType === "touch") cancel();
-        return;
+        // The palm often lands before the stylus, which should still draw.
+        if (!isPalm) return;
       }
       // Ctrl-click opens the context menu on a Mac.
       if (!event.isPrimary || event.button !== 0 || event.ctrlKey) return;
@@ -99,6 +110,14 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
         // Clicking away only saves the text. It doesn't also draw or start more text.
         finishTyping();
         return;
+      }
+      if (event.pointerType === "touch" && isFingerForMoving()) return;
+      if (event.pointerType === "pen" && navigator.maxTouchPoints > 0) {
+        const { fingers, setFingers, setNotice } = useBoardStore.getState();
+        if (fingers === null) {
+          setFingers("move");
+          setNotice(STYLUS_NOTICE);
+        }
       }
       countPress(event);
       canvas.setPointerCapture(event.pointerId);
@@ -145,6 +164,15 @@ export function useTool(canvasRef: RefObject<HTMLCanvasElement | null>): void {
     canvas.addEventListener("pointerdown", onPointerDown, { signal });
     // After a tap, browsers send a mousedown that would take focus from a just-opened editor.
     canvas.addEventListener("mousedown", (event) => event.preventDefault(), { signal });
+    // iPhones only bring up the keyboard for a click, which comes after the editor has opened.
+    const onClick = () =>
+      document.querySelector<HTMLElement>(".text-editor")?.focus({ preventScroll: true });
+    canvas.addEventListener("click", onClick, { signal });
+    // Otherwise iPads may take quick strokes of a Pencil for handwriting.
+    canvas.addEventListener("touchmove", (event) => event.preventDefault(), {
+      signal,
+      passive: false,
+    });
     canvas.addEventListener("pointermove", onPointerMove, { signal });
     canvas.addEventListener("pointerup", onPointerUp, { signal });
     canvas.addEventListener("pointercancel", onPointerLost, { signal });

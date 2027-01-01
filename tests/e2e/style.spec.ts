@@ -105,9 +105,6 @@ test("zoom to fit brings back a lost drawing", async ({ page }) => {
 });
 
 test.describe("with a mouse", () => {
-  // Tooltips stay hidden on touchscreens, which the Chromium tests otherwise imitate.
-  test.use({ hasTouch: false });
-
   test("hovering a button shows its name and shortcut, fully on screen", async ({ page }) => {
     await setElements(page, [box]);
     await page.keyboard.press("v");

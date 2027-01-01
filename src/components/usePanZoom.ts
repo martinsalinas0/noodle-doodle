@@ -2,6 +2,7 @@ import { useEffect, type RefObject } from "react";
 import { panBy, pinch, zoomAt } from "../core/camera";
 import type { Vec } from "../core/types";
 import { useBoardStore } from "../store/store";
+import { isFingerForMoving } from "./useTool";
 import { isTextField } from "./useShortcuts";
 
 const LINE_HEIGHT = 16;
@@ -14,7 +15,7 @@ type GestureEvent = UIEvent & { scale: number; clientX: number; clientY: number 
 
 /**
  * Camera input: space-drag, middle-drag, and wheel to pan; ctrl/cmd-wheel and pinch to zoom.
- * One-finger touches are left alone for the drawing tools.
+ * One-finger touches are left alone for the drawing tools, unless a stylus does the drawing.
  */
 export function usePanZoom(canvasRef: RefObject<HTMLCanvasElement | null>): void {
   useEffect(() => {
@@ -28,6 +29,8 @@ export function usePanZoom(canvasRef: RefObject<HTMLCanvasElement | null>): void
     const { signal } = listeners;
     const touches = new Map<number, Vec>();
     let drag: { pointerId: number; last: Vec } | null = null;
+    /** The stylus that is drawing. Touches are from the palm meanwhile. */
+    let stylusId: number | null = null;
     let spaceHeld = false;
     let gestureStartZoom = 1;
 
@@ -46,7 +49,12 @@ export function usePanZoom(canvasRef: RefObject<HTMLCanvasElement | null>): void
     };
 
     const onPointerDown = (event: PointerEvent) => {
+      if (event.pointerType === "pen") {
+        stylusId = event.pointerId;
+        touches.clear();
+      }
       if (event.pointerType === "touch") {
+        if (stylusId !== null) return;
         touches.set(event.pointerId, toScreen(event));
         canvas.setPointerCapture(event.pointerId);
         return;
@@ -63,10 +71,14 @@ export function usePanZoom(canvasRef: RefObject<HTMLCanvasElement | null>): void
     const onPointerMove = (event: PointerEvent) => {
       const point = toScreen(event);
       if (touches.has(event.pointerId)) {
+        const last = touches.get(event.pointerId);
         const before = firstTwoTouches();
         touches.set(event.pointerId, point);
         const after = firstTwoTouches();
         if (before && after) updateCamera((camera) => pinch(camera, before, after));
+        else if (last && isFingerForMoving()) {
+          updateCamera((camera) => panBy(camera, { x: point.x - last.x, y: point.y - last.y }));
+        }
       } else if (drag?.pointerId === event.pointerId) {
         const delta = { x: point.x - drag.last.x, y: point.y - drag.last.y };
         drag.last = point;
@@ -76,6 +88,7 @@ export function usePanZoom(canvasRef: RefObject<HTMLCanvasElement | null>): void
 
     const onPointerEnd = (event: PointerEvent) => {
       touches.delete(event.pointerId);
+      if (stylusId === event.pointerId) stylusId = null;
       if (drag?.pointerId === event.pointerId) {
         drag = null;
         updateCursor();
