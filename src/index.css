@@ -1,0 +1,38 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  /* Stop the browser's own swipe navigation and bounce. */
+  overscroll-behavior: none;
+}
+
+.board {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* We handle every touch gesture ourselves. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.board[data-pan="ready"] {
+  cursor: grab;
+}
+
+.board[data-pan="active"] {
+  cursor: grabbing;
+}
