@@ -136,8 +136,15 @@ export function StylePanel() {
   );
 
   return (
-    // Keeps focus where it is, so choosing a color doesn't end a text edit.
-    <div className="style-controls" onMouseDown={(event) => event.preventDefault()}>
+    <div
+      className="style-controls"
+      onMouseDown={(event) => {
+        // iPhones and iPads only open the color picker when its input gets the focus.
+        if (event.target instanceof HTMLInputElement) return;
+        // Keeps focus where it is, so choosing a style doesn't end a text edit.
+        event.preventDefault();
+      }}
+    >
       <div className="style-toggle" data-folded={isFolded}>
         <IconButton
           label="Style"
