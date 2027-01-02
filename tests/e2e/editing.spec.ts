@@ -587,6 +587,17 @@ test.describe("shapes and styles", () => {
     expect(await getElements(page)).toEqual([a]);
   });
 
+  test("the custom color button gets the focus, and typing goes on", async ({ page }) => {
+    await page.keyboard.press("t");
+    await page.mouse.click(600, 400);
+    await page.keyboard.type("hello");
+    const custom = page.getByLabel("Custom stroke color");
+    await custom.click();
+    // iPhones and iPads don't open the picker without it.
+    await expect(custom).toBeFocused();
+    await expect(page.locator(".text-editor")).toHaveValue("hello");
+  });
+
   test("the panel offers nothing that doesn't apply", async ({ page }) => {
     const pen = { ...createPen(identity, [{ x: 500, y: 300 }, { x: 560, y: 340 }]), id: "pen" };
     await setElements(page, [pen]);
