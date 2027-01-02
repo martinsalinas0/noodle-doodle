@@ -573,6 +573,12 @@ textarea {
   border-radius: 4px;
 }
 
+.eraser-sample {
+  aspect-ratio: 1;
+  border: 1.5px solid;
+  border-radius: 50%;
+}
+
 .zoom-controls {
   right: max(16px, env(safe-area-inset-right));
   bottom: max(16px, env(safe-area-inset-bottom));

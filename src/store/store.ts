@@ -15,7 +15,7 @@ import {
 import { alignElements, spaceOut, type Alignment } from "../core/arrange";
 import type { Backdrop } from "../core/backdrop";
 import { createId, DEFAULT_STYLE, restyleElement, type StyleChoices } from "../core/elements";
-import type { EraserMode } from "../core/erase";
+import type { EraserMode, EraserSize } from "../core/erase";
 import type { Rect } from "../core/geometry";
 import {
   EMPTY_HISTORY,
@@ -90,6 +90,7 @@ type BoardState = {
   /** True while the style panel is tucked away. */
   isStyleFolded: boolean;
   eraserMode: EraserMode;
+  eraserSize: EraserSize;
   fingers: Fingers;
   /** The fading line of the laser pointer. */
   laser: readonly LaserPoint[];
@@ -119,6 +120,7 @@ type BoardState = {
   setBackdrop: (backdrop: Backdrop) => void;
   setStyleFolded: (isStyleFolded: boolean) => void;
   setEraserMode: (eraserMode: EraserMode) => void;
+  setEraserSize: (eraserSize: EraserSize) => void;
   setFingers: (fingers: Fingers) => void;
   addLaser: (points: readonly Vec[], isStart: boolean) => void;
   setFinding: (isFinding: boolean) => void;
@@ -168,6 +170,7 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
   backdrop: "dots",
   isStyleFolded: false,
   eraserMode: "whole",
+  eraserSize: 8,
   fingers: null,
   laser: [],
   isFinding: false,
@@ -210,6 +213,7 @@ export const useBoardStore = create<BoardState>()((set, get) => ({
   setBackdrop: (backdrop) => set({ backdrop }),
   setStyleFolded: (isStyleFolded) => set({ isStyleFolded }),
   setEraserMode: (eraserMode) => set({ eraserMode }),
+  setEraserSize: (eraserSize) => set({ eraserSize }),
   setFingers: (fingers) => set({ fingers }),
   addLaser: (points, isStart) =>
     set(({ laser }) => {

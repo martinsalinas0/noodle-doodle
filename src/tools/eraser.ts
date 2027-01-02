@@ -1,16 +1,16 @@
 import { expandSelection, withLabels } from "../core/attachments";
-import { eraseAlong } from "../core/erase";
+import { eraseAlong, ERASER_SIZES } from "../core/erase";
 import { hitsElement } from "../core/hitTest";
 import { removeElements } from "../core/transform";
 import type { DoodleElement, Vec } from "../core/types";
-import { ERASER_RADIUS, HIT_TOLERANCE } from "./reach";
+import { ERASER_SCALE, HIT_TOLERANCE } from "./reach";
 import type { Tool, ToolContext, ToolEvent } from "./types";
 
 /** How visible things are that will be erased on release. */
 const FADED_OPACITY = 0.2;
 
-/** Shows exactly how much the eraser rubs out. Readable on light and dark boards. */
-const ROUND_CURSOR = createRoundCursor(ERASER_RADIUS.fine);
+/** Show exactly how much the eraser rubs out. Readable on light and dark boards. */
+const ROUND_CURSORS = new Map(ERASER_SIZES.map(({ value }) => [value, createRoundCursor(value)]));
 
 type WholeGesture = { last: Vec; erased: Set<string>; faded: Map<string, DoodleElement> };
 /** `left` is the board without the parts that were touched so far. */
@@ -33,8 +33,12 @@ function erase(event: ToolEvent, context: ToolContext): void {
   else eraseWhole(gesture, event, context);
 }
 
-function eraseTouched(gesture: TouchedGesture, event: ToolEvent, { setPreview }: ToolContext): void {
-  const radius = ERASER_RADIUS[event.coarse ? "coarse" : "fine"] / event.zoom;
+function eraseTouched(
+  gesture: TouchedGesture,
+  event: ToolEvent,
+  { eraserSize, setPreview }: ToolContext,
+): void {
+  const radius = (eraserSize * ERASER_SCALE[event.coarse ? "coarse" : "fine"]) / event.zoom;
   const before = gesture.left;
   for (const point of event.path) {
     gesture.left = eraseAlong(gesture.left, gesture.last, point, radius);
@@ -112,5 +116,6 @@ export const eraserTool: Tool = {
     gesture = null;
     context.setPreview(null);
   },
-  getCursor: (_event, { eraserMode }) => (eraserMode === "touched" ? ROUND_CURSOR : "crosshair"),
+  getCursor: (_event, { eraserMode, eraserSize }) =>
+    (eraserMode === "touched" && ROUND_CURSORS.get(eraserSize)) || "crosshair",
 };
