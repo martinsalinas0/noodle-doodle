@@ -200,6 +200,40 @@ test.describe("eraser", () => {
   });
 });
 
+test("the eraser comes in sizes, shown by the cursor and remembered", async ({ page }) => {
+  await page.keyboard.press("p");
+  await drag(page, { x: 400, y: 300 }, { x: 800, y: 300 });
+  const [stroke] = await getElements(page);
+  await page.keyboard.press("e");
+  const large = page.getByRole("button", { name: "Extra large eraser" });
+  await expect(large).toHaveCount(0);
+  await pick(page, "Erase only where I touch");
+
+  /** The cursor's radius, and the width of the gap after erasing across the stroke. */
+  const eraseAcross = async () => {
+    await setElements(page, [stroke!]);
+    await drag(page, { x: 600, y: 200 }, { x: 600, y: 400 });
+    const cursor = await page
+      .locator("canvas")
+      .first()
+      .evaluate((canvas) => decodeURIComponent(getComputedStyle(canvas).cursor));
+    const [left, right] = (await getElements(page)).sort((one, two) => one.x - two.x);
+    return { radius: Number(/ r="(\d+)"/.exec(cursor)?.[1]), gap: right!.x - left!.x - left!.width };
+  };
+  // The gap also includes the thickness of the stroke.
+  for (const [name, radius] of [["Small", 4], ["Medium", 8], ["Large", 16], ["Extra large", 32]] as const) {
+    await page.getByRole("button", { name: `${name} eraser`, exact: true }).click();
+    const result = await eraseAcross();
+    expect(result.radius).toBe(radius);
+    expect(Math.abs(result.gap - (radius * 2 + 5))).toBeLessThan(1);
+  }
+
+  await page.reload();
+  await openBoard(page);
+  await page.keyboard.press("e");
+  await expect(large).toHaveAttribute("aria-pressed", "true");
+});
+
 test.describe("arrows attached to shapes", () => {
   const connect = async (page: Page) => {
     await setElements(page, [a, b]);

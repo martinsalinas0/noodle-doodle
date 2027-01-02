@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createBox, createIdentity, createLine, createNote, createPen, createText, DEFAULT_STYLE } from "./elements";
-import { eraseAlong, parseEraserMode } from "./erase";
+import { eraseAlong, parseEraserMode, parseEraserSize } from "./erase";
 import { distanceToPath } from "./geometry";
 import { toWorld } from "./rotation";
 import { endsOf, routePath } from "./route";
@@ -137,4 +137,8 @@ describe("bent lines", () => {
 
 it("starts with whole lines unless something else was chosen", () => {
   expect([null, "x", "whole", "touched"].map(parseEraserMode)).toEqual(["whole", "whole", "whole", "touched"]);
+});
+
+it("starts with a medium size unless another one was chosen", () => {
+  expect([null, "x", "5", "4", "32"].map(parseEraserSize)).toEqual([8, 8, 8, 4, 32]);
 });

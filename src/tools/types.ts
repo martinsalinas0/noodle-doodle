@@ -1,5 +1,5 @@
 import type { StyleChoices } from "../core/elements";
-import type { EraserMode } from "../core/erase";
+import type { EraserMode, EraserSize } from "../core/erase";
 import type { Rect } from "../core/geometry";
 import type { Guide } from "../core/snap";
 import type { FitText } from "../core/transform";
@@ -46,6 +46,7 @@ export type ToolContext = {
   elements: readonly DoodleElement[];
   selectedIds: ReadonlySet<string>;
   eraserMode: EraserMode;
+  eraserSize: EraserSize;
   /** Shows an unfinished element on the board without saving it. */
   setDraft: (draft: DoodleElement | null) => void;
   /** Saves a finished element and clears the draft. */

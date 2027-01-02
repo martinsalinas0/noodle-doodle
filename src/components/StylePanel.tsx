@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { withLabels } from "../core/attachments";
 import { appliesTo, NOTE_COLOR, styleOf, type StyleChoices } from "../core/elements";
-import { ERASER_MODES } from "../core/erase";
+import { ERASER_MODES, ERASER_SIZES } from "../core/erase";
 import {
   FILL_COLORS,
   FONT_SIZES,
@@ -35,6 +35,8 @@ export function StylePanel() {
   const setFolded = useBoardStore((state) => state.setStyleFolded);
   const eraserMode = useBoardStore((state) => state.eraserMode);
   const setEraserMode = useBoardStore((state) => state.setEraserMode);
+  const eraserSize = useBoardStore((state) => state.eraserSize);
+  const setEraserSize = useBoardStore((state) => state.setEraserSize);
   // Only matters on small screens, where the panel would cover the board.
   const [isOpen, setIsOpen] = useState(false);
   useEffect(() => {
@@ -186,6 +188,23 @@ export function StylePanel() {
             {eraserMode === "touched" && (
               <p>Cuts pen strokes, lines, and arrows. Shapes, text, and pictures stay.</p>
             )}
+          </Section>
+        )}
+        {isErasing && eraserMode === "touched" && (
+          <Section title="Eraser size">
+            {ERASER_SIZES.map(({ name, value }, index) => (
+              <button
+                key={value}
+                type="button"
+                className="style-option"
+                aria-label={`${name} eraser`}
+                title={`${name} eraser`}
+                aria-pressed={eraserSize === value}
+                onClick={() => setEraserSize(value)}
+              >
+                <span className="eraser-sample" style={{ width: 6 + index * 4 }} />
+              </button>
+            ))}
           </Section>
         )}
         {isOffered("strokeColor") && (

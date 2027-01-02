@@ -16,6 +16,20 @@ export function parseEraserMode(value: string | null): EraserMode {
   return ERASER_MODES.find((mode) => mode.value === value)?.value ?? "whole";
 }
 
+/** The radius in screen pixels of the eraser when it only erases what it touches. */
+export const ERASER_SIZES = [
+  { name: "Small", value: 4 },
+  { name: "Medium", value: 8 },
+  { name: "Large", value: 16 },
+  { name: "Extra large", value: 32 },
+] as const;
+
+export type EraserSize = (typeof ERASER_SIZES)[number]["value"];
+
+export function parseEraserSize(value: string | null): EraserSize {
+  return ERASER_SIZES.find((size) => String(size.value) === value)?.value ?? 8;
+}
+
 /** Part of a path. 1.5 is halfway between its second and third points. */
 type Span = [from: number, to: number];
 
